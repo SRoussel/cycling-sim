@@ -17,6 +17,9 @@ type Season struct {
 	// RenewedYear: the year whose expiring contracts the AI teams have
 	// already renewed (they do it at the start of the year).
 	RenewedYear int
+	// ProspectsYear: the year whose prospects the AI teams have already
+	// approached (they do it when the transfer period opens).
+	ProspectsYear int
 }
 
 // Season phases: racing through the calendar, or the off-season transfer
@@ -41,10 +44,13 @@ type SeasonRider struct {
 	NextTeam        string
 	NextSalary      int
 	NextContractEnd int
+	// Prospect: an under-23 rider who turns pro next year (any team may sign
+	// him for it from 1 August); he doesn't race in the season.
+	Prospect bool
 }
 
-// FreeAgent: a rider without a team (his contract ran out unrenewed).
-func (r SeasonRider) FreeAgent() bool { return r.Team == "" && !r.Retired }
+// FreeAgent: a pro without a team (his contract ran out unrenewed).
+func (r SeasonRider) FreeAgent() bool { return r.Team == "" && !r.Retired && !r.Prospect }
 
 // Event kinds and categories of a season's calendar.
 const (

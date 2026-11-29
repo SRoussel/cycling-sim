@@ -606,7 +606,7 @@ function Team({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<void>
               <tr key={r.id}>
                 <td>
                   <RiderLink id={r.id} name={r.name} seasonId={sid} bold />
-                  <small className="sub">{r.age} · {r.specialty}</small>
+                  <small className="sub">{r.age} · {r.specialty}{r.scout && <> · <span title={`Projected threshold at 26: ${r.peakLo.toFixed(2)}–${r.peakHi.toFixed(2)} W/kg`}>{r.scout.toLowerCase()} potential</span></>}</small>
                 </td>
                 <td className="num">{r.ftp} W<small className="sub">{r.wkg.toFixed(2)} W/kg</small></td>
                 <td>
@@ -872,7 +872,8 @@ function Contracts({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<
   }
 
   const expiring = roster.filter((r) => r.contractEnd <= s.year && !r.nextTeam)
-  const shown = market.filter((r) => !filter || r.specialty === filter)
+  const shown = market.filter((r) => !r.prospect && (!filter || r.specialty === filter))
+  const prospects = market.filter((r) => r.prospect)
 
   return (
     <div className="contracts">
@@ -902,6 +903,17 @@ function Contracts({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<
         </p>
         <OfferTable riders={shown} onOffer={offer} action="Sign" showTeam />
       </section>
+      {!offseason && (
+        <section className="card">
+          <div className="card-head">
+            <h2>Prospects: under-23 riders turning pro in {s.year + 1} ({prospects.length})</h2>
+          </div>
+          <p className="muted small">
+            Next year's neo-pros. {hub.transferOpen ? 'Sign them now for next year:' : <b>Teams can sign them for next year from 1 August:</b>} the AI teams snap up some of the best that day, the stronger teams more often. Their potential is the scout's estimate, rougher for the youngest. Those nobody signs turn pro as free agents.
+          </p>
+          <OfferTable riders={[...prospects].sort((a, b) => b.peakWkg - a.peakWkg)} onOffer={offer} action="Sign" />
+        </section>
+      )}
     </div>
   )
 }
@@ -922,6 +934,7 @@ function OfferTable({ riders, onOffer, action, showTeam }: {
           <th>Type</th>
           {showTeam && <th>Team</th>}
           <th>W/kg</th>
+          <th title="The scout's view of a young rider (25 and under): his potential and the threshold W/kg he should reach by 26, with its range">Potential</th>
           <th title="How highly the market rates him (his best races)">Rating</th>
           <th>Pts</th>
           <th>Now</th>
@@ -954,6 +967,7 @@ function OfferRow({ r, onOffer, action, showTeam }: {
       <td className="muted">{r.specialty}</td>
       {showTeam && <td className="muted">{r.team ? <><Jersey team={r.team} /> {r.team}</> : 'free'}</td>}
       <td>{r.wkg.toFixed(2)}</td>
+      <td><PotentialCell r={r} /></td>
       <td><FitBar fit={r.value} /></td>
       <td>{r.points || ''}</td>
       <td className="muted">{r.salary ? money(r.salary) : ''}</td>
@@ -966,6 +980,17 @@ function OfferRow({ r, onOffer, action, showTeam }: {
         <button className="secondary" onClick={() => onOffer(r, salary, years)}>{action}</button>
       </td>
     </tr>
+  )
+}
+
+/** A young rider's scouted potential: grade and projected peak W/kg. */
+function PotentialCell({ r }: { r: app.SeasonRiderInfo }) {
+  if (!r.scout) return <span className="muted">—</span>
+  return (
+    <span className={`potential ${r.scout.toLowerCase()}`} title={`Projected threshold at 26: ${r.peakWkg.toFixed(2)} W/kg (${r.peakLo.toFixed(2)}–${r.peakHi.toFixed(2)}). The scout is surer of older riders and of his own team's.`}>
+      <b>{r.scout}</b>
+      <small>{r.peakLo.toFixed(1)}–{r.peakHi.toFixed(1)} W/kg</small>
+    </span>
   )
 }
 

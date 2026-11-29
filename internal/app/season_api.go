@@ -110,6 +110,13 @@ type SeasonRiderInfo struct {
 	Wins        int      `json:"wins"`
 	Programme   []string `json:"programme"` // events still to come he's planned for
 	Ask         int      `json:"ask"`       // asking salary (renewal or signing)
+	// Scouting (riders up to 25): the scout's grade of his potential and his
+	// projected threshold W/kg at 26 with its range.
+	Scout    string  `json:"scout"`
+	PeakWKg  float64 `json:"peakWkg"`
+	PeakLo   float64 `json:"peakLo"`
+	PeakHi   float64 `json:"peakHi"`
+	Prospect bool    `json:"prospect"` // an under-23 who turns pro next year
 }
 
 type SquadRider struct {
@@ -333,6 +340,7 @@ func (a *App) seasonRiderInfos(s *model.Season, srs []model.SeasonRider, pick fu
 	}
 	values := season.Values(a.db, active)
 	ranks := season.TeamRanks(active, values)
+	levels := season.PeakLevels(srs)
 	year := s.Year
 	if s.Phase == model.PhaseOffseason {
 		year--
@@ -353,15 +361,27 @@ func (a *App) seasonRiderInfos(s *model.Season, srs []model.SeasonRider, pick fu
 			programme[id] = append(programme[id], e.Name)
 		}
 	}
+	// Riders outside the field (free agents, prospects) are valued against
+	// it all at once.
+	var outside []model.Rider
+	for _, sr := range srs {
+		if _, ok := values[sr.ID]; !ok && pick(sr) {
+			outside = append(outside, sr.Rider)
+		}
+	}
+	if len(outside) > 0 {
+		for id, v := range season.Values(a.db, append(append([]model.Rider{}, active...), outside...)) {
+			if _, ok := values[id]; !ok {
+				values[id] = v
+			}
+		}
+	}
 	out := []SeasonRiderInfo{}
 	for _, sr := range srs {
 		if !pick(sr) {
 			continue
 		}
-		v, ok := values[sr.ID]
-		if !ok {
-			v = season.Values(a.db, append(append([]model.Rider{}, active...), sr.Rider))[sr.ID]
-		}
+		v := values[sr.ID]
 		r := sr.Rider
 		info := SeasonRiderInfo{
 			RiderInfo: riderToInfo(r), Age: r.Age, Specialty: simulation.SpecialtyName(&r), WKg: float64(r.FTPWatts) / r.WeightKg,
@@ -373,6 +393,8 @@ func (a *App) seasonRiderInfos(s *model.Season, srs []model.SeasonRider, pick fu
 		if info.Programme == nil {
 			info.Programme = []string{}
 		}
+		sc := season.Scout(s, sr, levels)
+		info.Scout, info.PeakWKg, info.PeakLo, info.PeakHi, info.Prospect = sc.Grade, sc.PeakWKg, sc.PeakLo, sc.PeakHi, sr.Prospect
 		out = append(out, info)
 	}
 	return out
@@ -403,8 +425,15 @@ func (a *App) GetSeasonMarket(id int64) ([]SeasonRiderInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The AI teams renew before anyone can approach their riders.
+	// The AI teams renew before anyone can approach their riders, and
+	// approach the best prospects when the transfer period opens.
 	if err := season.EnsureRenewals(a.db, s); err != nil {
+		return nil, err
+	}
+	if err := season.EnsurePool(a.db, s); err != nil {
+		return nil, err
+	}
+	if err := season.EnsureProspects(a.db, s); err != nil {
 		return nil, err
 	}
 	srs, err := a.db.ListSeasonRiders(s.ID)
@@ -416,15 +445,26 @@ func (a *App) GetSeasonMarket(id int64) ([]SeasonRiderInfo, error) {
 			return false
 		}
 		if s.Phase == model.PhaseOffseason {
-			return sr.Team == ""
+			return sr.FreeAgent()
 		}
-		return sr.Team != "" && sr.ContractEnd <= s.Year
+		return sr.Prospect || sr.Team != "" && sr.ContractEnd <= s.Year
 	})
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Value > out[j].Value })
-	if len(out) > 150 {
-		out = out[:150]
+	// The 150 most valued riders, and every prospect.
+	var kept []SeasonRiderInfo
+	n := 0
+	for _, r := range out {
+		if r.Prospect || n < 150 {
+			kept = append(kept, r)
+		}
+		if !r.Prospect {
+			n++
+		}
 	}
-	return out, nil
+	if kept == nil {
+		kept = []SeasonRiderInfo{}
+	}
+	return kept, nil
 }
 
 // OfferContract offers a rider a contract (salary in thousand euro a year).

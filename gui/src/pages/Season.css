@@ -712,3 +712,11 @@ table.standings td:not(.num):not(.pos) { white-space: normal; }
 .rider-plan .roster.plan input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--color-primary); }
 .season-money[role=button] { cursor: pointer; }
 .season-money[role=button]:hover b { color: var(--color-primary); }
+
+/* scouted potential */
+.potential { display: flex; flex-direction: column; line-height: 1.2; }
+.potential b { font-size: 0.78rem; font-weight: 600; color: var(--color-text-soft); }
+.potential.exceptional b { color: var(--color-primary); }
+.potential.high b { color: var(--color-text); }
+.potential.limited b { color: var(--color-text-faint, #6d7580); }
+.potential small { font-family: var(--font-mono, monospace); font-size: 0.68rem; color: var(--color-text-faint, #6d7580); }

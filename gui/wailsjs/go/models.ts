@@ -715,6 +715,11 @@ export namespace app {
 	    wins: number;
 	    programme: string[];
 	    ask: number;
+	    scout: string;
+	    peakWkg: number;
+	    peakLo: number;
+	    peakHi: number;
+	    prospect: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SeasonRiderInfo(source);
@@ -753,6 +758,11 @@ export namespace app {
 	        this.wins = source["wins"];
 	        this.programme = source["programme"];
 	        this.ask = source["ask"];
+	        this.scout = source["scout"];
+	        this.peakWkg = source["peakWkg"];
+	        this.peakLo = source["peakLo"];
+	        this.peakHi = source["peakHi"];
+	        this.prospect = source["prospect"];
 	    }
 	}
 	
@@ -788,6 +798,11 @@ export namespace app {
 	    wins: number;
 	    programme: string[];
 	    ask: number;
+	    scout: string;
+	    peakWkg: number;
+	    peakLo: number;
+	    peakHi: number;
+	    prospect: boolean;
 	    fit: number;
 	    teamRank: number;
 	    loadPct: number;
@@ -833,6 +848,11 @@ export namespace app {
 	        this.wins = source["wins"];
 	        this.programme = source["programme"];
 	        this.ask = source["ask"];
+	        this.scout = source["scout"];
+	        this.peakWkg = source["peakWkg"];
+	        this.peakLo = source["peakLo"];
+	        this.peakHi = source["peakHi"];
+	        this.prospect = source["prospect"];
 	        this.fit = source["fit"];
 	        this.teamRank = source["teamRank"];
 	        this.loadPct = source["loadPct"];

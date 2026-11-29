@@ -338,6 +338,12 @@ func Offer(db *database.DB, s *model.Season, riderID int64, salary, years int) (
 	if err := EnsureRenewals(db, s); err != nil {
 		return false, "", err
 	}
+	if err := EnsurePool(db, s); err != nil {
+		return false, "", err
+	}
+	if err := EnsureProspects(db, s); err != nil {
+		return false, "", err
+	}
 	srs, err := db.ListSeasonRiders(s.ID)
 	if err != nil {
 		return false, "", err
@@ -361,6 +367,8 @@ func Offer(db *database.DB, s *model.Season, riderID int64, salary, years int) (
 		return false, fmt.Sprintf("%s is under contract until %d.", sr.Name, sr.ContractEnd), nil
 	case years < 1 || years > 4:
 		return false, "Contracts run 1 to 4 years.", nil
+	case sr.Prospect && s.Date.Before(TransferOpens(s.Year)):
+		return false, fmt.Sprintf("%s is a prospect: teams can sign him for next year from 1 August.", sr.Name), nil
 	case sr.Team != "" && sr.Team != s.Team && s.Phase == model.PhaseRacing && s.Date.Before(TransferOpens(s.Year)):
 		return false, fmt.Sprintf("%s rides for %s: other teams' riders can agree to join from 1 August (the transfer period).", sr.Name, sr.Team), nil
 	}

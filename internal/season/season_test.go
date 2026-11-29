@@ -1,6 +1,7 @@
 package season
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -70,10 +71,24 @@ func TestNewSeasonCalendar(t *testing.T) {
 	}
 	srs, _ := db.ListSeasonRiders(s.ID)
 	riders, _ := db.ListRiders()
-	if len(srs) != len(riders) {
-		t.Fatalf("%d season riders for %d riders", len(srs), len(riders))
+	pros, prospects := 0, 0
+	for _, sr := range srs {
+		if sr.Prospect {
+			prospects++
+		} else {
+			pros++
+		}
+	}
+	if pros != len(riders) || prospects != ProspectPool {
+		t.Fatalf("%d pros and %d prospects for %d riders", pros, prospects, len(riders))
 	}
 	for _, sr := range srs {
+		if sr.Prospect {
+			if sr.Team != "" || sr.Age < 18 || sr.Age > 20 {
+				t.Fatalf("prospect %s: %d, team %q", sr.Name, sr.Age, sr.Team)
+			}
+			continue
+		}
 		if sr.ContractEnd < s.Year || sr.Salary <= 0 {
 			t.Fatalf("%s: contract to %d at %dk", sr.Name, sr.ContractEnd, sr.Salary)
 		}
@@ -188,9 +203,9 @@ func TestYearEndAndStart(t *testing.T) {
 		case sr.Retired:
 			retired++
 		case age[sr.ID] == 0:
-			neo++
-			if sr.Age < 19 || sr.Age > 21 || sr.Team != "" {
-				t.Errorf("new pro %s: %d, team %q", sr.Name, sr.Age, sr.Team)
+			neo++ // next year's prospects
+			if sr.Age < 18 || sr.Age > 20 || sr.Team != "" || !sr.Prospect {
+				t.Errorf("new prospect %s: %d, team %q, prospect %v", sr.Name, sr.Age, sr.Team, sr.Prospect)
 			}
 		default:
 			if sr.Age != age[sr.ID]+1 {
@@ -204,7 +219,7 @@ func TestYearEndAndStart(t *testing.T) {
 			t.Errorf("%s on %s with a contract to %d", sr.Name, sr.Team, sr.ContractEnd)
 		}
 	}
-	if retired == 0 || neo != retired || free == 0 {
+	if retired == 0 || neo < retired || free == 0 {
 		t.Fatalf("retired %d, new pros %d, free agents %d", retired, neo, free)
 	}
 	if _, err := StartYear(db, s); err != nil {
@@ -343,5 +358,73 @@ func TestRiderPlan(t *testing.T) {
 	}
 	if err := SetRiderPlan(db, s, rid, nil, []int64{1, 2, 3, 4, 5}); err == nil {
 		t.Error("five peaks accepted")
+	}
+}
+
+// Prospects: scouted, signable from 1 August, the best approached by AI teams
+// that day; now and then a star.
+func TestProspects(t *testing.T) {
+	db := seededDB(t)
+	team := someTeam(t, db)
+	s, _ := New(db, team, "")
+	srs, _ := db.ListSeasonRiders(s.ID)
+	var pool []model.SeasonRider
+	for _, sr := range srs {
+		if sr.Prospect {
+			pool = append(pool, sr)
+		}
+	}
+	if len(pool) != ProspectPool {
+		t.Fatalf("%d prospects", len(pool))
+	}
+	sc := Scout(s, pool[0], PeakLevels(srs))
+	if sc.Grade == "" || sc.PeakLo > sc.PeakWKg || sc.PeakWKg > sc.PeakHi {
+		t.Errorf("scouting %+v", sc)
+	}
+	if ok, msg, _ := Offer(db, s, pool[0].ID, 99999, 2); ok {
+		t.Errorf("signed a prospect before 1 August: %q", msg)
+	}
+	s.Date = TransferOpens(s.Year)
+	if err := EnsureProspects(db, s); err != nil {
+		t.Fatal(err)
+	}
+	srs, _ = db.ListSeasonRiders(s.ID)
+	signed := 0
+	var free model.SeasonRider
+	for _, sr := range srs {
+		if sr.Prospect && sr.NextTeam != "" {
+			signed++
+		}
+		if sr.Prospect && sr.NextTeam == "" {
+			free = sr
+		}
+	}
+	if signed == 0 || signed > ProspectPool/2 {
+		t.Errorf("AI teams signed %d of %d prospects", signed, ProspectPool)
+	}
+	values := Values(db, append(activeRiders(srs), free.Rider))
+	if ok, msg, _ := Offer(db, s, free.ID, AskingSalary(free, values[free.ID], false)+50, 2); !ok {
+		t.Errorf("couldn't sign a prospect from 1 August: %q", msg)
+	}
+	// Stars (about 1%) peak around today's best; few prospects promise that.
+	best := 0.0
+	for _, sr := range srs {
+		if !sr.Prospect && sr.Team != "" {
+			best = math.Max(best, float64(sr.FTPWatts)/sr.WeightKg)
+		}
+	}
+	big := newProspects(srs, 2000, rngFor(s, 9), 18, true)
+	stars := 0
+	for _, p := range big {
+		if projectedPeak(p, p.Potential) >= 0.95*best {
+			stars++
+		}
+		if pk := projectedPeak(p, p.Potential); pk > 1.08*best {
+			t.Errorf("prospect peaking at %.2f W/kg, today's best %.2f", pk, best)
+			break
+		}
+	}
+	if stars < 10 || stars > 120 {
+		t.Errorf("%d of 2000 prospects peak near today's best (%.2f W/kg)", stars, best)
 	}
 }

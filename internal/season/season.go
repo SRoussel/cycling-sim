@@ -58,6 +58,7 @@ func New(db *database.DB, team, name string) (*model.Season, error) {
 		})
 	}
 	renewAITeams(srs, values, s, rng) // before the transfer period, as each year
+	srs = append(srs, newProspects(srs, ProspectPool, rng, 18, true)...)
 	if err := db.SaveSeasonRiders(s.ID, srs); err != nil {
 		return nil, err
 	}

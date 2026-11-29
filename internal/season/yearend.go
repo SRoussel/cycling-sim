@@ -151,6 +151,16 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	}
 
 	values := Values(db, activeRiders(srs))
+	// Last year's prospects turn pro: the signed ones joined their teams
+	// above, the rest are free agents.
+	turned := 0
+	for i := range srs {
+		if srs[i].Prospect {
+			srs[i].Prospect = false
+			turned++
+		}
+	}
+
 	// 4. Retirements, then ageing.
 	retired := 0
 	for i := range srs {
@@ -177,8 +187,12 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		sr.Morale += (MoraleNeutral - sr.Morale) * 0.5
 	}
 
-	// 5. Young riders turn pro (as many as retired), as free agents.
-	srs = append(srs, neoPros(srs, retired, rng, s.Year+1)...)
+	// 5. As many young riders as retired: a season made before prospects
+	// gets them straight as free agents; next year's prospects are drawn.
+	if extra := retired - turned; extra > 0 && turned == 0 {
+		srs = append(srs, newProspects(srs, extra, rng, 19, false)...)
+	}
+	srs = append(srs, newProspects(srs, max(retired, ProspectPool/2), rng, 18, true)...)
 	if err := db.SaveSeasonRiders(s.ID, srs); err != nil {
 		return nil, err
 	}
@@ -223,44 +237,6 @@ func clampInt(v, lo, hi int) int {
 
 // neoPros makes n young riders (19-21) from young pros' bodies and ratings,
 // a little weaker, with new names and a potential drawn wide.
-func neoPros(srs []model.SeasonRider, n int, rng *rand.Rand, year int) []model.SeasonRider {
-	var young []model.SeasonRider
-	var maxID int64
-	for _, sr := range srs {
-		maxID = max(maxID, sr.ID)
-		if !sr.Retired && sr.Age <= 24 {
-			young = append(young, sr)
-		}
-	}
-	if len(young) == 0 {
-		return nil
-	}
-	taken := map[string]bool{}
-	for _, sr := range srs {
-		taken[sr.Name] = true
-	}
-	var out []model.SeasonRider
-	for i := 0; i < n; i++ {
-		t := young[rng.Intn(len(young))]
-		r := t.Rider
-		r.ID = maxID + int64(i) + 1
-		r.Team = ""
-		r.Age = 19 + rng.Intn(3)
-		r.Nationality, r.Name = newName(rng, taken)
-		scale := 0.90 + rng.Float64()*0.06
-		r.FTPWatts = clampInt(int(float64(r.FTPWatts)*scale), 200, 500)
-		r.VO2MaxWatts = clampInt(int(float64(r.VO2MaxWatts)*scale), 300, 600)
-		r.MaxSprintWatts = clampInt(int(float64(r.MaxSprintWatts)*(0.95+rng.Float64()*0.06)), 800, 2500)
-		r.WeightKg = math.Round(r.WeightKg*(0.97+rng.Float64()*0.06)*10) / 10
-		for _, a := range []*int{&r.ClimbingAbility, &r.SprintAbility, &r.TTAbility, &r.DescendingAbility, &r.Handling, &r.Recovery, &r.Consistency} {
-			*a = clampInt(*a+rng.Intn(11)-5, 1, 100)
-		}
-		r.Endurance = clampInt(r.Endurance-4, 1, 100)
-		r.TacticalAwareness = clampInt(r.TacticalAwareness-6, 1, 100)
-		out = append(out, model.SeasonRider{Rider: r, Morale: MoraleNeutral, Potential: potential(rng), ContractEnd: year})
-	}
-	return out
-}
 
 // potential: how much a rider still develops (1 typical, 0.3-1.8).
 func potential(rng *rand.Rand) float64 {

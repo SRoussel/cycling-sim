@@ -21,7 +21,9 @@ go build -o bin/cycling-sim ./cmd/cycling-sim/   # CLI (bin/ is gitignored)
 go test ./...                      # all tests (desktop app: go test -tags webkit2_41 ./...)
 cd gui && npx tsc --noEmit         # frontend typecheck
 wails generate module -tags webkit2_41   # after adding Go methods the GUI calls
+scripts/install-windows.sh               # build the Windows .exe and install it to C:\Users\<you>\CyclingSim (+ data\); copies the WSL DB to %AppData%\CyclingSim only if none is there
 ```
+The user plays the native Windows build (the WSL GUI is slow). Its save is %AppData%\CyclingSim\cycling_sim.db, separate from the WSL DB (~/.config/CyclingSim) that the CLI, fits and validation use: ratings changes made in WSL (apply-ratings, seed, import-stages) reach the Windows save only by running them against it (`CYCLING_SIM_DB=/mnt/c/Users/<you>/AppData/Roaming/CyclingSim/cycling_sim.db`, game closed, after a backup).
 Go 1.24+, `modernc.org/sqlite` (pure Go). DB path: `CYCLING_SIM_DB`, default the app-data folder (`database.DefaultPath`: `~/.config/CyclingSim/cycling_sim.db` here, `%AppData%\CyclingSim` on Windows; WAL, auto-migrating schema). The `run-cycling-sim` skill drives the GUI headless. Profiling: `data/local/zz_prof_test.go.txt` (BenchmarkZZRaces); trace harnesses `data/local/zz_*_test.go.txt` (copy into `internal/simulation/` to run; `traceChase`/`traceEffort` hooks are nil in normal runs).
 
 ## Project structure

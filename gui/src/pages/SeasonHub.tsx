@@ -207,10 +207,6 @@ function Overview({ hub, reload, openTab, justRaced, onRaced }: {
       </div>
       <aside className="season-side">
         <section className="card">
-          <h2>Team ranking{offseason ? ` ${s.year - 1}` : ''}</h2>
-          <TeamTable rows={hub.teams.slice(0, 12)} mineRow={hub.teams.find((t) => t.mine)} />
-        </section>
-        <section className="card">
           <h2>Recent races</h2>
           <ul className="recent">
             {hub.events.filter((e) => e.done).slice(-6).reverse().map((e) => (
@@ -222,6 +218,10 @@ function Overview({ hub, reload, openTab, justRaced, onRaced }: {
             ))}
             {hub.events.every((e) => !e.done) && <li className="muted">No races yet.</li>}
           </ul>
+        </section>
+        <section className="card">
+          <h2>Team ranking{offseason ? ` ${s.year - 1}` : ''}</h2>
+          <TeamTable rows={hub.teams.slice(0, 12)} mineRow={hub.teams.find((t) => t.mine)} />
         </section>
       </aside>
     </div>

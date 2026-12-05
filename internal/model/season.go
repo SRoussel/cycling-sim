@@ -20,6 +20,22 @@ type Season struct {
 	// ProspectsYear: the year whose prospects the AI teams have already
 	// approached (they do it when the transfer period opens).
 	ProspectsYear int
+	// MarketYear: the year whose transfer market has opened (from 1 August
+	// AI teams make offers for riders whose contracts end).
+	MarketYear int
+}
+
+// Offer is a team's open contract offer to a rider whose contract ends
+// this year (for next year). A courted rider weighs his offers and decides
+// on DecideBy. MaxSalary: the most an AI team will go to (0 for the player).
+type Offer struct {
+	SeasonID  int64
+	RiderID   int64
+	Team      string
+	Salary    int
+	Years     int
+	MaxSalary int
+	DecideBy  time.Time
 }
 
 // Season phases: racing through the calendar, or the off-season transfer

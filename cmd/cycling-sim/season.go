@@ -127,12 +127,12 @@ func cmdSeason(db *database.DB, args []string, seedVal int64) {
 		rid := idArg(args, 2, seasonUsage)
 		salary := idArg(args, 3, seasonUsage)
 		years := idArg(args, 4, seasonUsage)
-		ok, reply, err := season.Offer(db, s, rid, int(salary), int(years))
+		res, err := season.Offer(db, s, rid, int(salary), int(years))
 		if err != nil {
 			fatalf("%v\n", err)
 		}
-		fmt.Println(reply)
-		if !ok {
+		fmt.Println(res.Message)
+		if !res.Signed && !res.Pending {
 			os.Exit(2)
 		}
 	case "end-year":

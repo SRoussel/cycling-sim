@@ -117,3 +117,5 @@ export function StartSeasonStageRace(arg1:number,arg2:number):Promise<app.Intera
 export function StartSeasonYear(arg1:number):Promise<Array<app.NewsInfo>>;
 
 export function StopInteractiveSession(arg1:string):Promise<void>;
+
+export function WithdrawOffer(arg1:number,arg2:number):Promise<void>;

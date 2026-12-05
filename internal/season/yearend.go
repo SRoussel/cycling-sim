@@ -129,6 +129,26 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		renewAITeams(srs, Values(db, activeRiders(srs)), s, rng)
 	}
 
+	// 2b. The transfer market closes: every courted rider decides (the
+	// market opens now if no race came after 1 August).
+	{
+		mv := Values(db, activeRiders(srs))
+		ranks := teamStrength(activeRiders(srs), mv)
+		offers, err := db.ListOffers(s.ID)
+		if err != nil {
+			return nil, err
+		}
+		if s.MarketYear < s.Year {
+			news = append(news, openMarket(s, srs, mv, ranks, &offers, rngFor(s, 6), date)...)
+			s.MarketYear = s.Year
+		}
+		decided, _ := decide(s, srs, offers, ranks, date.AddDate(1, 0, 0), s.Budget)
+		news = append(news, decided...)
+		if err := db.SaveOffers(s.ID, nil); err != nil {
+			return nil, err
+		}
+	}
+
 	// 3. Contracts: signings move, unsigned riders are free.
 	for i := range srs {
 		sr := &srs[i]

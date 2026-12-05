@@ -861,14 +861,20 @@ function Contracts({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<
     try {
       res = await App.OfferContract(s.id, r.id, salary, years)
     } catch (e) {
-      res = { ok: false, message: `The offer failed: ${e}` }
+      res = { ok: false, pending: false, message: `The offer failed: ${e}` }
     }
     setReply(res)
-    if (res.ok) {
+    if (res.ok || res.pending) {
       await load()
       await reload()
     }
     return res
+  }
+  const withdraw = async (r: app.SeasonRiderInfo) => {
+    await App.WithdrawOffer(s.id, r.id)
+    setReply({ ok: true, message: `Offer to ${r.name} withdrawn.` })
+    await load()
+    await reload()
   }
   const autoRenew = async () => {
     const lines = await App.AutoRenewContracts(s.id)
@@ -890,8 +896,13 @@ function Contracts({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<
             <h2>Your riders out of contract after {s.year} ({expiring.length})</h2>
             {expiring.length > 0 && <button className="secondary" onClick={autoRenew}>Renew the best (assistant)</button>}
           </div>
-          <p className="muted small">Next year: {money(hub.nextCommitted)} committed for {hub.nextRiders} riders; budget {money(s.budget)} (next year's follows the board's verdict). Riders you don't renew leave at the end of the year.</p>
-          <OfferTable riders={expiring} onOffer={offer} action="Renew" />
+          <p className="muted small">
+            Next year: {money(hub.nextCommitted)} committed for {hub.nextRiders} riders{hub.offersOpen > 0 && <>, and {money(hub.offersOut)} in open offers to {hub.offersOpen}</>}; budget {money(s.budget)} (next year's follows the board's verdict).{' '}
+            {hub.transferOpen
+              ? 'Other teams are bidding for riders out of contract: a courted rider weighs every offer and decides on his day; an offer well ahead of the rest signs at once. Riders nobody signs leave at the end of the year.'
+              : 'Until 1 August only you can talk to them: a rider other teams would want asks more to renew before they can bid. Riders you don\'t renew leave at the end of the year.'}
+          </p>
+          <OfferTable riders={expiring} onOffer={offer} onWithdraw={withdraw} action="Renew" />
         </section>
       )}
       <section className="card">
@@ -905,9 +916,9 @@ function Contracts({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<
         <p className="muted small">
           {offseason
             ? 'They sign at their asking salary or more if you have the budget and a place (30 riders at most).'
-            : <>Riders the other teams didn't renew. {hub.transferOpen ? 'The transfer period is open:' : <b>They can agree to join from 1 August (the transfer period):</b>} they sign for next year at their asking salary or more, if you have the budget and a place (30 riders at most). Leaving a team they want 15% more, and 3% more again for each place your team ranks below theirs.</>}
+            : <>Riders the other teams didn't renew. {hub.transferOpen ? 'The transfer period is open:' : <b>They can agree to join from 1 August (the transfer period):</b>} they consider offers at their asking salary or more, if you have the budget and a place (30 riders at most); those other teams are bidding for decide on their day. Leaving a team they want 15% more, and 3% more again for each place your team ranks below theirs.</>}
         </p>
-        <OfferTable riders={shown} onOffer={offer} action="Sign" showTeam />
+        <OfferTable riders={shown} onOffer={offer} onWithdraw={withdraw} action="Sign" showTeam />
       </section>
       {!offseason && (
         <section className="card">
@@ -917,18 +928,24 @@ function Contracts({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<
           <p className="muted small">
             Next year's neo-pros. {hub.transferOpen ? 'Sign them now for next year:' : <b>Teams can sign them for next year from 1 August:</b>} the AI teams snap up some of the best that day, the stronger teams more often. Their potential is the scout's estimate, rougher for the youngest. Those nobody signs turn pro as free agents.
           </p>
-          <OfferTable riders={[...prospects].sort((a, b) => b.peakWkg - a.peakWkg)} onOffer={offer} action="Sign" />
+          <OfferTable riders={[...prospects].sort((a, b) => b.peakWkg - a.peakWkg)} onOffer={offer} onWithdraw={withdraw} action="Sign" />
         </section>
       )}
     </div>
   )
 }
 
-type OfferAnswer = { ok: boolean; message: string }
+type OfferAnswer = { ok: boolean; pending: boolean; message: string }
 
-function OfferTable({ riders, onOffer, action, showTeam }: {
+/** "2027-09-04" → "4 Sep". */
+function dayMonth(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+}
+
+function OfferTable({ riders, onOffer, onWithdraw, action, showTeam }: {
   riders: app.SeasonRiderInfo[]
   onOffer: (r: app.SeasonRiderInfo, salary: number, years: number) => Promise<OfferAnswer>
+  onWithdraw: (r: app.SeasonRiderInfo) => void
   action: string
   showTeam?: boolean
 }) {
@@ -946,28 +963,31 @@ function OfferTable({ riders, onOffer, action, showTeam }: {
           <th title="How highly the market rates him (his best races)">Rating</th>
           <th>Pts</th>
           <th>Now</th>
-          <th>Asks</th>
+          <th title="The least he'll consider from your team. Before 1 August your own riders ask more the more other teams would want them.">Asks</th>
           <th>Offer</th>
         </tr>
       </thead>
       <tbody>
         {riders.map((r) => (
-          <OfferRow key={r.id} r={r} onOffer={onOffer} action={action} showTeam={showTeam} />
+          <OfferRow key={r.id} r={r} onOffer={onOffer} onWithdraw={onWithdraw} action={action} showTeam={showTeam} />
         ))}
       </tbody>
     </table>
   )
 }
 
-function OfferRow({ r, onOffer, action, showTeam }: {
+function OfferRow({ r, onOffer, onWithdraw, action, showTeam }: {
   r: app.SeasonRiderInfo
   onOffer: (r: app.SeasonRiderInfo, salary: number, years: number) => Promise<OfferAnswer>
+  onWithdraw: (r: app.SeasonRiderInfo) => void
   action: string
   showTeam?: boolean
 }) {
   const sid = useSeasonId()
-  const [salary, setSalary] = useState(r.ask)
-  const [years, setYears] = useState(2)
+  const offers = r.offers ?? []
+  const mine = offers.find((o) => o.mine)
+  const [salary, setSalary] = useState(mine?.salary ?? r.ask)
+  const [years, setYears] = useState(mine?.years ?? 2)
   const [answer, setAnswer] = useState<OfferAnswer | null>(null)
   const cols = showTeam ? 11 : 10
   return (
@@ -988,12 +1008,29 @@ function OfferRow({ r, onOffer, action, showTeam }: {
         <select value={years} onChange={(e) => setYears(Number(e.target.value))} title="Years">
           {[1, 2, 3, 4].map((y) => <option key={y} value={y}>{y} yr</option>)}
         </select>
-        <button className="secondary" onClick={async () => setAnswer(await onOffer(r, salary, years))}>{action}</button>
+        <button className="secondary" onClick={async () => setAnswer(await onOffer(r, salary, years))}>{mine ? 'Raise' : action}</button>
       </td>
     </tr>
     {answer && !answer.ok && (
       <tr className="offer-answer">
-        <td colSpan={cols}><div className="reply no">{answer.message}</div></td>
+        <td colSpan={cols}><div className={`reply ${answer.pending ? 'ok' : 'no'}`}>{answer.message}</div></td>
+      </tr>
+    )}
+    {offers.length > 0 && (
+      <tr className="offer-answer">
+        <td colSpan={cols}>
+          <div className="market-offers">
+            <span className="muted">Decides by <b>{dayMonth(r.decideBy)}</b>. Offers, the one he rates best first:</span>
+            <ol>
+              {offers.map((o) => (
+                <li key={o.team} className={o.mine ? 'mine' : ''}>
+                  {o.mine ? <b>Your offer</b> : <><Jersey team={o.team} /> {o.team}</>} <span className="num">{money(o.salary)}</span> · {o.years} yr
+                </li>
+              ))}
+            </ol>
+            {mine && <button className="link" onClick={() => onWithdraw(r)}>Withdraw</button>}
+          </div>
+        </td>
       </tr>
     )}
     </>

@@ -2,6 +2,7 @@ package season
 
 import (
 	"math"
+	"sort"
 	"testing"
 	"time"
 
@@ -300,9 +301,9 @@ func TestTransfers(t *testing.T) {
 	if target == nil {
 		t.Skip("every expiring AI rider was renewed")
 	}
-	ok, msg, err := Offer(db, s, target.ID, 99999, 2)
-	if err != nil || ok {
-		t.Fatalf("signed before the transfer period: %v %q", err, msg)
+	res, err := Offer(db, s, target.ID, 99999, 2)
+	if err != nil || res.Signed || res.Pending {
+		t.Fatalf("signed before the transfer period: %v %q", err, res.Message)
 	}
 	s.Date = TransferOpens(s.Year)
 	steps := ranks[team] - ranks[target.Team]
@@ -310,8 +311,8 @@ func TestTransfers(t *testing.T) {
 	if steps > 0 && ask <= AskingSalary(*target, values[target.ID], true) {
 		t.Errorf("no premium for a step down of %d places", steps)
 	}
-	if ok, msg, _ := Offer(db, s, target.ID, ask-10, 2); ok {
-		t.Errorf("signed below his asking salary: %q", msg)
+	if res, _ := Offer(db, s, target.ID, ask-10, 2); res.Signed || res.Pending {
+		t.Errorf("signed below his asking salary: %q", res.Message)
 	}
 }
 
@@ -381,8 +382,8 @@ func TestProspects(t *testing.T) {
 	if sc.Grade == "" || sc.PeakLo > sc.PeakWKg || sc.PeakWKg > sc.PeakHi {
 		t.Errorf("scouting %+v", sc)
 	}
-	if ok, msg, _ := Offer(db, s, pool[0].ID, 99999, 2); ok {
-		t.Errorf("signed a prospect before 1 August: %q", msg)
+	if res, _ := Offer(db, s, pool[0].ID, 99999, 2); res.Signed {
+		t.Errorf("signed a prospect before 1 August: %q", res.Message)
 	}
 	s.Date = TransferOpens(s.Year)
 	if err := EnsureProspects(db, s); err != nil {
@@ -403,8 +404,8 @@ func TestProspects(t *testing.T) {
 		t.Errorf("AI teams signed %d of %d prospects", signed, ProspectPool)
 	}
 	values := Values(db, append(activeRiders(srs), free.Rider))
-	if ok, msg, _ := Offer(db, s, free.ID, AskingSalary(free, values[free.ID], false)+50, 2); !ok {
-		t.Errorf("couldn't sign a prospect from 1 August: %q", msg)
+	if res, _ := Offer(db, s, free.ID, AskingSalary(free, values[free.ID], false)+50, 2); !res.Signed {
+		t.Errorf("couldn't sign a prospect from 1 August: %q", res.Message)
 	}
 	// Stars (about 1%) peak around today's best; few prospects promise that.
 	best := 0.0
@@ -426,5 +427,79 @@ func TestProspects(t *testing.T) {
 	}
 	if stars < 10 || stars > 120 {
 		t.Errorf("%d of 2000 prospects peak near today's best (%.2f W/kg)", stars, best)
+	}
+}
+
+// The transfer market: from 1 August AI teams make offers for riders out of
+// contract; a courted rider weighs them and decides on his day; an offer far
+// ahead closes the deal.
+func TestMarket(t *testing.T) {
+	db := seededDB(t)
+	team := someTeam(t, db)
+	s, _ := New(db, team, "")
+	s.Budget = 1_000_000 // budget isn't what's tested
+	_ = db.UpdateSeason(s)
+	s.Date = TransferOpens(s.Year)
+	if err := EnsureMarket(db, s); err != nil {
+		t.Fatal(err)
+	}
+	offers, _ := db.ListOffers(s.ID)
+	srs, _ := db.ListSeasonRiders(s.ID)
+	byID := map[int64]model.SeasonRider{}
+	for _, sr := range srs {
+		byID[sr.ID] = sr
+	}
+	courted := map[int64][]model.Offer{}
+	for _, o := range offers {
+		sr := byID[o.RiderID]
+		if !marketRider(sr, s.Year) || o.Team == team || o.Team == sr.Team || o.Salary <= 0 || o.MaxSalary < o.Salary {
+			t.Fatalf("bad offer %+v to %s (%s, contract to %d)", o, sr.Name, sr.Team, sr.ContractEnd)
+		}
+		courted[o.RiderID] = append(courted[o.RiderID], o)
+	}
+	if len(courted) < 10 {
+		t.Fatalf("only %d riders courted", len(courted))
+	}
+	var ids []int64
+	for id := range courted {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(a, b int) bool { return ids[a] < ids[b] })
+	values := Values(db, activeRiders(srs))
+	ranks := teamStrength(activeRiders(srs), values)
+	// At his ask the offer stands; far above every rival it signs at once.
+	a := byID[ids[0]]
+	res, err := Offer(db, s, a.ID, Ask(s, a, values[a.ID], ranks), 2)
+	if err != nil || res.Signed || !res.Pending {
+		t.Fatalf("offer at the ask to a courted rider: %v %+v", err, res)
+	}
+	top := 0
+	offers, _ = db.ListOffers(s.ID)
+	for _, o := range offers {
+		if o.RiderID == a.ID && o.Team != team {
+			top = max(top, o.MaxSalary)
+		}
+	}
+	if res, _ = Offer(db, s, a.ID, top*2, 2); !res.Signed {
+		t.Fatalf("an offer twice any rival's limit didn't sign: %+v", res)
+	}
+	// Past his day a courted rider signs for a suitor.
+	b := byID[ids[1]]
+	s.Date = courted[b.ID][0].DecideBy
+	if err := UpdateMarket(db, s); err != nil {
+		t.Fatal(err)
+	}
+	srs, _ = db.ListSeasonRiders(s.ID)
+	for _, sr := range srs {
+		if sr.ID != b.ID {
+			continue
+		}
+		ok := false
+		for _, o := range courted[b.ID] {
+			ok = ok || o.Team == sr.NextTeam
+		}
+		if !ok {
+			t.Errorf("%s decided for %q, suitors %+v", sr.Name, sr.NextTeam, courted[b.ID])
+		}
 	}
 }

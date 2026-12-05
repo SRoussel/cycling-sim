@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS seasons (
 	phase TEXT NOT NULL DEFAULT 'racing',
 	budget INTEGER NOT NULL DEFAULT 0,
 	renewed_year INTEGER NOT NULL DEFAULT 0,
-	prospects_year INTEGER NOT NULL DEFAULT 0
+	prospects_year INTEGER NOT NULL DEFAULT 0,
+	market_year INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS season_riders (
@@ -118,6 +119,18 @@ CREATE TABLE IF NOT EXISTS season_news (
 	FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS season_offers (
+	season_id INTEGER NOT NULL,
+	rider_id INTEGER NOT NULL,
+	team TEXT NOT NULL,
+	salary INTEGER NOT NULL,
+	years INTEGER NOT NULL,
+	max_salary INTEGER NOT NULL DEFAULT 0,
+	decide_by TEXT NOT NULL,
+	PRIMARY KEY (season_id, rider_id, team),
+	FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS season_entries (
 	season_id INTEGER NOT NULL,
 	event_id INTEGER NOT NULL,
@@ -136,8 +149,8 @@ func parseDate(s string) time.Time {
 
 // CreateSeason inserts a season and assigns its ID.
 func (db *DB) CreateSeason(s *model.Season) error {
-	res, err := db.Exec(`INSERT INTO seasons (name, team, year, start_year, date, phase, budget, renewed_year, prospects_year) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.Name, s.Team, s.Year, s.StartYear, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear)
+	res, err := db.Exec(`INSERT INTO seasons (name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.Name, s.Team, s.Year, s.StartYear, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear)
 	if err != nil {
 		return fmt.Errorf("inserting season: %w", err)
 	}
@@ -147,8 +160,8 @@ func (db *DB) CreateSeason(s *model.Season) error {
 
 // UpdateSeason saves a season's year, date and team.
 func (db *DB) UpdateSeason(s *model.Season) error {
-	_, err := db.Exec(`UPDATE seasons SET name = ?, team = ?, year = ?, date = ?, phase = ?, budget = ?, renewed_year = ?, prospects_year = ? WHERE id = ?`,
-		s.Name, s.Team, s.Year, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.ID)
+	_, err := db.Exec(`UPDATE seasons SET name = ?, team = ?, year = ?, date = ?, phase = ?, budget = ?, renewed_year = ?, prospects_year = ?, market_year = ? WHERE id = ?`,
+		s.Name, s.Team, s.Year, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear, s.ID)
 	return err
 }
 
@@ -156,8 +169,8 @@ func (db *DB) UpdateSeason(s *model.Season) error {
 func (db *DB) GetSeason(id int64) (*model.Season, error) {
 	var s model.Season
 	var date string
-	err := db.QueryRow(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year FROM seasons WHERE id = ?`, id).
-		Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear)
+	err := db.QueryRow(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year FROM seasons WHERE id = ?`, id).
+		Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear)
 	if err != nil {
 		return nil, fmt.Errorf("getting season %d: %w", id, err)
 	}
@@ -167,7 +180,7 @@ func (db *DB) GetSeason(id int64) (*model.Season, error) {
 
 // ListSeasons returns every season, newest first.
 func (db *DB) ListSeasons() ([]model.Season, error) {
-	rows, err := db.Query(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year FROM seasons ORDER BY id DESC`)
+	rows, err := db.Query(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year FROM seasons ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +189,7 @@ func (db *DB) ListSeasons() ([]model.Season, error) {
 	for rows.Next() {
 		var s model.Season
 		var date string
-		if err := rows.Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear); err != nil {
 			return nil, err
 		}
 		s.Date = parseDate(date)
@@ -197,6 +210,7 @@ func (db *DB) DeleteSeason(id int64) error {
 		`DELETE FROM season_entries WHERE season_id = ?`,
 		`DELETE FROM season_objectives WHERE season_id = ?`,
 		`DELETE FROM season_news WHERE season_id = ?`,
+		`DELETE FROM season_offers WHERE season_id = ?`,
 		`DELETE FROM season_events WHERE season_id = ?`,
 		`DELETE FROM season_riders WHERE season_id = ?`,
 		`DELETE FROM seasons WHERE id = ?`,
@@ -428,6 +442,47 @@ var seasonMigrations = []string{
 	`ALTER TABLE seasons ADD COLUMN renewed_year INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE season_riders ADD COLUMN prospect INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE seasons ADD COLUMN prospects_year INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE seasons ADD COLUMN market_year INTEGER NOT NULL DEFAULT 0`,
+}
+
+// ListOffers returns a season's open contract offers, by rider and team.
+func (db *DB) ListOffers(seasonID int64) ([]model.Offer, error) {
+	rows, err := db.Query(`SELECT season_id, rider_id, team, salary, years, max_salary, decide_by
+		FROM season_offers WHERE season_id = ? ORDER BY rider_id, team`, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.Offer
+	for rows.Next() {
+		var o model.Offer
+		var date string
+		if err := rows.Scan(&o.SeasonID, &o.RiderID, &o.Team, &o.Salary, &o.Years, &o.MaxSalary, &date); err != nil {
+			return nil, err
+		}
+		o.DecideBy = parseDate(date)
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// SaveOffers replaces a season's open contract offers.
+func (db *DB) SaveOffers(seasonID int64, offers []model.Offer) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM season_offers WHERE season_id = ?`, seasonID); err != nil {
+		return err
+	}
+	for _, o := range offers {
+		if _, err := tx.Exec(`INSERT INTO season_offers (season_id, rider_id, team, salary, years, max_salary, decide_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, seasonID, o.RiderID, o.Team, o.Salary, o.Years, o.MaxSalary, o.DecideBy.Format(dateLayout)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // SaveObjectives replaces a year's objectives.

@@ -229,3 +229,7 @@ export function StartSeasonYear(arg1) {
 export function StopInteractiveSession(arg1) {
   return window['go']['app']['App']['StopInteractiveSession'](arg1);
 }
+
+export function WithdrawOffer(arg1, arg2) {
+  return window['go']['app']['App']['WithdrawOffer'](arg1, arg2);
+}

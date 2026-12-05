@@ -74,6 +74,8 @@ type SeasonHub struct {
 	Season        SeasonInfo        `json:"season"`
 	Wages         int               `json:"wages"`
 	NextCommitted int               `json:"nextCommitted"`
+	OffersOut     int               `json:"offersOut"`  // salaries of the player's open offers (count against the budget)
+	OffersOpen    int               `json:"offersOpen"` // riders with an open offer from the player
 	NextRiders    int               `json:"nextRiders"`
 	Roster        int               `json:"roster"`
 	Confidence    float64           `json:"confidence"`
@@ -117,6 +119,18 @@ type SeasonRiderInfo struct {
 	PeakLo   float64 `json:"peakLo"`
 	PeakHi   float64 `json:"peakHi"`
 	Prospect bool    `json:"prospect"` // an under-23 who turns pro next year
+	// The transfer market (from 1 August): the open offers he's weighing,
+	// the one he rates best first, and the day he decides.
+	Offers   []MarketOffer `json:"offers"`
+	DecideBy string        `json:"decideBy"`
+}
+
+// MarketOffer is a team's open offer to a rider.
+type MarketOffer struct {
+	Team   string `json:"team"`
+	Salary int    `json:"salary"`
+	Years  int    `json:"years"`
+	Mine   bool   `json:"mine"`
 }
 
 type SquadRider struct {
@@ -139,7 +153,8 @@ type SquadInfo struct {
 }
 
 type OfferReply struct {
-	OK      bool   `json:"ok"`
+	OK      bool   `json:"ok"`      // he signed
+	Pending bool   `json:"pending"` // the offer stands while he weighs rival offers
 	Message string `json:"message"`
 }
 
@@ -255,6 +270,14 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 	hub := SeasonHub{Season: seasonInfo(s), Wages: season.WageBill(srs, s.Team), Objectives: []ObjectiveInfo{},
 		Events: []SeasonEventInfo{}, Riders: []StandingRow{}, Teams: []StandingRow{}, News: []NewsInfo{}}
 	hub.NextCommitted, hub.NextRiders = season.NextWageBill(srs, s.Team, s.Year)
+	if offers, err := a.db.ListOffers(s.ID); err == nil {
+		for _, o := range offers {
+			if o.Team == s.Team {
+				hub.OffersOut += o.Salary
+				hub.OffersOpen++
+			}
+		}
+	}
 	hub.TransferOpen = s.Phase == model.PhaseOffseason || !s.Date.Before(season.TransferOpens(s.Year))
 	for _, sr := range srs {
 		if sr.Team == s.Team && !sr.Retired {
@@ -341,6 +364,11 @@ func (a *App) seasonRiderInfos(s *model.Season, srs []model.SeasonRider, pick fu
 	values := season.Values(a.db, active)
 	ranks := season.TeamRanks(active, values)
 	levels := season.PeakLevels(srs)
+	offers, _ := a.db.ListOffers(s.ID)
+	byRider := map[int64][]model.Offer{}
+	for _, o := range offers {
+		byRider[o.RiderID] = append(byRider[o.RiderID], o)
+	}
 	year := s.Year
 	if s.Phase == model.PhaseOffseason {
 		year--
@@ -388,7 +416,14 @@ func (a *App) seasonRiderInfos(s *model.Season, srs []model.SeasonRider, pick fu
 			SprintW: r.MaxSprintWatts, Value: v, Salary: sr.Salary, ContractEnd: sr.ContractEnd, NextTeam: sr.NextTeam,
 			NextSalary: sr.NextSalary, Morale: sr.Morale, Load: sr.Load, RaceDays: sr.RaceDays,
 			Points: pts[sr.ID].Points, Wins: pts[sr.ID].Wins, Programme: programme[sr.ID],
-			Ask: season.AskingSalaryTo(sr, v, sr.Team != s.Team && sr.Team != "", ranks[s.Team]-ranks[sr.Team]),
+			Ask: season.Ask(s, sr, v, ranks), Offers: []MarketOffer{},
+		}
+		if os := byRider[sr.ID]; len(os) > 0 {
+			season.SortOffers(sr, os, ranks)
+			for _, o := range os {
+				info.Offers = append(info.Offers, MarketOffer{Team: o.Team, Salary: o.Salary, Years: o.Years, Mine: o.Team == s.Team})
+			}
+			info.DecideBy = os[0].DecideBy.Format("2006-01-02")
 		}
 		if info.Programme == nil {
 			info.Programme = []string{}
@@ -436,6 +471,9 @@ func (a *App) GetSeasonMarket(id int64) ([]SeasonRiderInfo, error) {
 	if err := season.EnsureProspects(a.db, s); err != nil {
 		return nil, err
 	}
+	if err := season.UpdateMarket(a.db, s); err != nil {
+		return nil, err
+	}
 	srs, err := a.db.ListSeasonRiders(s.ID)
 	if err != nil {
 		return nil, err
@@ -475,8 +513,19 @@ func (a *App) OfferContract(id, riderID int64, salary, years int) (OfferReply, e
 	if err != nil {
 		return OfferReply{}, err
 	}
-	ok, msg, err := season.Offer(a.db, s, riderID, salary, years)
-	return OfferReply{OK: ok, Message: msg}, err
+	res, err := season.Offer(a.db, s, riderID, salary, years)
+	return OfferReply{OK: res.Signed, Pending: res.Pending, Message: res.Message}, err
+}
+
+// WithdrawOffer takes back the player's open offer to a rider.
+func (a *App) WithdrawOffer(id, riderID int64) error {
+	a.seasonMu.Lock()
+	defer a.seasonMu.Unlock()
+	s, err := a.loadSeason(id)
+	if err != nil {
+		return err
+	}
+	return season.Withdraw(a.db, s, riderID)
 }
 
 // AutoRenewContracts renews the player's expiring contracts (best riders

@@ -356,7 +356,12 @@ func finish(db *database.DB, p *Prepared, results []model.SeasonResult) error {
 		return err
 	}
 	p.Season.Date = end
-	return db.UpdateSeason(p.Season)
+	if err := db.UpdateSeason(p.Season); err != nil {
+		return err
+	}
+	// The transfer market moves on: it opens on 1 August, courted riders
+	// decide on their day.
+	return UpdateMarket(db, p.Season)
 }
 
 // applyMorale: results lift a rider, being left at home when he's fresh and

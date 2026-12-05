@@ -329,24 +329,40 @@ func TransferOpens(year int) time.Time { return time.Date(year, 8, 1, 0, 0, 0, 0
 // MaxRoster is the most riders a team may have under contract.
 const MaxRoster = 30
 
+// OfferOutcome is a rider's answer to the player's offer: he signs, the
+// offer stands while he weighs rival offers (Pending), or he says no.
+type OfferOutcome struct {
+	Signed  bool
+	Pending bool
+	Message string
+}
+
 // Offer is the player's contract offer to a rider: his own (a renewal) whose
 // contract ends this year, another team's whose contract ends this year
 // (signed for next year), or a free agent in the off-season (joins now).
-// The rider accepts at his asking salary or more, if the team can pay and
-// has room. Returns whether he signed and his answer.
-func Offer(db *database.DB, s *model.Season, riderID int64, salary, years int) (bool, string, error) {
+// The rider considers it at his asking salary or more, if the team can pay
+// (open offers count) and has room. With no rival offers he signs at once;
+// courted riders decide on their day (see market.go), unless this offer is
+// far ahead. Making another offer to the same rider replaces the last.
+func Offer(db *database.DB, s *model.Season, riderID int64, salary, years int) (OfferOutcome, error) {
+	no := func(f string, a ...any) (OfferOutcome, error) {
+		return OfferOutcome{Message: fmt.Sprintf(f, a...)}, nil
+	}
 	if err := EnsureRenewals(db, s); err != nil {
-		return false, "", err
+		return OfferOutcome{}, err
 	}
 	if err := EnsurePool(db, s); err != nil {
-		return false, "", err
+		return OfferOutcome{}, err
 	}
 	if err := EnsureProspects(db, s); err != nil {
-		return false, "", err
+		return OfferOutcome{}, err
+	}
+	if err := UpdateMarket(db, s); err != nil {
+		return OfferOutcome{}, err
 	}
 	srs, err := db.ListSeasonRiders(s.ID)
 	if err != nil {
-		return false, "", err
+		return OfferOutcome{}, err
 	}
 	idx := -1
 	for i := range srs {
@@ -355,37 +371,42 @@ func Offer(db *database.DB, s *model.Season, riderID int64, salary, years int) (
 		}
 	}
 	if idx < 0 {
-		return false, "", fmt.Errorf("no rider %d", riderID)
+		return OfferOutcome{}, fmt.Errorf("no rider %d", riderID)
 	}
 	sr := &srs[idx]
+	early := s.Phase == model.PhaseRacing && s.Date.Before(TransferOpens(s.Year))
 	switch {
 	case sr.Retired:
-		return false, sr.Name + " has retired.", nil
+		return no("%s has retired.", sr.Name)
 	case sr.NextTeam != "":
-		return false, fmt.Sprintf("%s has already signed with %s for next year.", sr.Name, sr.NextTeam), nil
+		return no("%s has already signed with %s for next year.", sr.Name, sr.NextTeam)
 	case sr.Team != "" && sr.ContractEnd > s.Year:
-		return false, fmt.Sprintf("%s is under contract until %d.", sr.Name, sr.ContractEnd), nil
+		return no("%s is under contract until %d.", sr.Name, sr.ContractEnd)
 	case years < 1 || years > 4:
-		return false, "Contracts run 1 to 4 years.", nil
-	case sr.Prospect && s.Date.Before(TransferOpens(s.Year)):
-		return false, fmt.Sprintf("%s is a prospect: teams can sign him for next year from 1 August.", sr.Name), nil
-	case sr.Team != "" && sr.Team != s.Team && s.Phase == model.PhaseRacing && s.Date.Before(TransferOpens(s.Year)):
-		return false, fmt.Sprintf("%s rides for %s: other teams' riders can agree to join from 1 August (the transfer period).", sr.Name, sr.Team), nil
+		return no("Contracts run 1 to 4 years.")
+	case sr.Prospect && early:
+		return no("%s is a prospect: teams can sign him for next year from 1 August.", sr.Name)
+	case sr.Team != "" && sr.Team != s.Team && early:
+		return no("%s rides for %s: other teams' riders can agree to join from 1 August (the transfer period).", sr.Name, sr.Team)
+	case sr.Team == s.Team && early && sr.Morale < unhappyMorale:
+		return no("%s won't discuss a new contract now: he's unhappy (morale %.0f) and wants to hear other teams' offers from 1 August.", sr.Name, sr.Morale)
 	}
 	values := Values(db, activeRiders(srs))
 	v, ok := values[sr.ID]
 	if !ok {
 		v = valueOf(db, sr.Rider, activeRiders(srs))
 	}
-	leaving := sr.Team != s.Team && sr.Team != ""
-	steps := 0
-	if leaving {
-		rank := teamStrength(activeRiders(srs), values)
-		steps = rank[s.Team] - rank[sr.Team]
-	}
-	ask := AskingSalaryTo(*sr, v, leaving, steps)
+	ranks := teamStrength(activeRiders(srs), values)
+	ask := Ask(s, *sr, v, ranks)
 	if salary < ask {
-		return false, fmt.Sprintf("%s wants at least %s a year.", sr.Name, Money(ask)), nil
+		if early && sr.Team == s.Team {
+			return no("%s wants at least %s a year to renew before other teams can bid (1 August).", sr.Name, Money(ask))
+		}
+		return no("%s wants at least %s a year.", sr.Name, Money(ask))
+	}
+	offers, err := db.ListOffers(s.ID)
+	if err != nil {
+		return OfferOutcome{}, err
 	}
 	free := s.Phase == model.PhaseOffseason && sr.FreeAgent()
 	bill, count := NextWageBill(srs, s.Team, s.Year)
@@ -397,32 +418,90 @@ func Offer(db *database.DB, s *model.Season, riderID int64, salary, years int) (
 				count++
 			}
 		}
+	} else {
+		pb, pn := pendingBill(offers, s.Team, sr.ID)
+		bill, count = bill+pb, count+pn
 	}
 	if sr.Team == s.Team {
 		count-- // a renewal doesn't add a rider
 	}
 	if count+1 > MaxRoster {
-		return false, fmt.Sprintf("The roster is full (%d riders).", MaxRoster), nil
+		return no("The roster is full (%d riders, open offers included).", MaxRoster)
 	}
 	if bill+salary > s.Budget {
-		return false, fmt.Sprintf("Over budget: %s committed of %s.", Money(bill), Money(s.Budget)), nil
+		return no("Over budget: %s committed of %s, open offers included.", Money(bill), Money(s.Budget))
+	}
+	// Rival offers: the rider weighs them.
+	var rivals []model.Offer
+	var rest []model.Offer
+	for _, o := range offers {
+		switch {
+		case o.RiderID == sr.ID && o.Team == s.Team: // replaced
+		case o.RiderID == sr.ID:
+			rivals = append(rivals, o)
+		default:
+			rest = append(rest, o)
+		}
+	}
+	if !free && len(rivals) > 0 {
+		mine := model.Offer{SeasonID: s.ID, RiderID: sr.ID, Team: s.Team, Salary: salary, Years: years, DecideBy: rivals[0].DecideBy}
+		rng := rand.New(rand.NewSource(s.ID*7919 + sr.ID*104729 + int64(salary)*31 + int64(years) + s.Date.Unix()/86400))
+		raised := counter(*sr, rivals, mine, ranks, rng)
+		SortOffers(*sr, rivals, ranks)
+		myScore, best := OfferScore(*sr, mine, ranks), OfferScore(*sr, rivals[0], ranks)
+		if myScore >= closeMargin*best {
+			if err := db.SaveOffers(s.ID, rest); err != nil {
+				return OfferOutcome{}, err
+			}
+			return signNow(db, s, sr, salary, years, fmt.Sprintf("%s signs at once: %d years at %s, well ahead of %d other offers.", sr.Name, years, Money(salary), len(rivals)))
+		}
+		if err := db.SaveOffers(s.ID, append(append(rest, rivals...), mine)); err != nil {
+			return OfferOutcome{}, err
+		}
+		msg := fmt.Sprintf("Offer made. %s decides by %s.", sr.Name, mine.DecideBy.Format("2 January"))
+		for _, r := range raised {
+			msg += " " + r
+		}
+		if myScore >= best {
+			msg += " Yours is the offer he rates best for now."
+		} else {
+			msg += fmt.Sprintf(" He rates %s's %s (%d yr) higher.", rivals[0].Team, Money(rivals[0].Salary), rivals[0].Years)
+		}
+		return OfferOutcome{Pending: true, Message: msg}, nil
 	}
 	if free {
 		sr.Team, sr.Salary, sr.ContractEnd = s.Team, salary, s.Year+years-1
-	} else {
-		sr.NextTeam, sr.NextSalary, sr.NextContractEnd = s.Team, salary, s.Year+years
+		sr.Morale = math.Min(100, sr.Morale+5)
+		if err := db.SaveSeasonRiders(s.ID, []model.SeasonRider{*sr}); err != nil {
+			return OfferOutcome{}, err
+		}
+		_ = db.AddNews([]model.NewsItem{{SeasonID: s.ID, Year: s.Year, Date: s.Date, Mine: true,
+			Text: fmt.Sprintf("%s joins %s: %d years at %s.", sr.Name, s.Team, years, Money(salary))}})
+		return OfferOutcome{Signed: true, Message: fmt.Sprintf("%s signs: %d years at %s.", sr.Name, years, Money(salary))}, nil
 	}
+	if err := db.SaveOffers(s.ID, rest); err != nil {
+		return OfferOutcome{}, err
+	}
+	return signNow(db, s, sr, salary, years, fmt.Sprintf("%s signs: %d years at %s.", sr.Name, years, Money(salary)))
+}
+
+// unhappyMorale: below this a rider won't renew before the market opens.
+const unhappyMorale = 45
+
+// signNow signs a rider for the player's team for next year.
+func signNow(db *database.DB, s *model.Season, sr *model.SeasonRider, salary, years int, msg string) (OfferOutcome, error) {
+	what := "joins"
+	if sr.Team == s.Team {
+		what = "renews with"
+	}
+	sr.NextTeam, sr.NextSalary, sr.NextContractEnd = s.Team, salary, s.Year+years
 	sr.Morale = math.Min(100, sr.Morale+5)
 	if err := db.SaveSeasonRiders(s.ID, []model.SeasonRider{*sr}); err != nil {
-		return false, "", err
-	}
-	what := "joins"
-	if sr.Team == s.Team && !free {
-		what = "renews with"
+		return OfferOutcome{}, err
 	}
 	_ = db.AddNews([]model.NewsItem{{SeasonID: s.ID, Year: s.Year, Date: s.Date, Mine: true,
 		Text: fmt.Sprintf("%s %s %s: %d years at %s.", sr.Name, what, s.Team, years, Money(salary))}})
-	return true, fmt.Sprintf("%s signs: %d years at %s.", sr.Name, years, Money(salary)), nil
+	return OfferOutcome{Signed: true, Message: msg}, nil
 }
 
 // valueOf rates a rider against a field he isn't in (a free agent).
@@ -447,6 +526,7 @@ func AutoRenew(db *database.DB, s *model.Season, keep int) ([]string, error) {
 		return nil, err
 	}
 	values := Values(db, activeRiders(srs))
+	ranks := teamStrength(activeRiders(srs), values)
 	var mine []model.SeasonRider
 	for _, sr := range srs {
 		if sr.Team == s.Team && !sr.Retired && sr.ContractEnd <= s.Year && sr.NextTeam == "" && sr.Age < 35 {
@@ -460,12 +540,12 @@ func AutoRenew(db *database.DB, s *model.Season, keep int) ([]string, error) {
 		if count >= keep {
 			break
 		}
-		ok, reply, err := Offer(db, s, sr.ID, AskingSalary(sr, values[sr.ID], false), 2)
+		res, err := Offer(db, s, sr.ID, Ask(s, sr, values[sr.ID], ranks), 2)
 		if err != nil {
 			return out, err
 		}
-		out = append(out, reply)
-		if ok {
+		out = append(out, res.Message)
+		if res.Signed {
 			count++
 		}
 	}

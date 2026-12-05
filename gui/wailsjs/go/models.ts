@@ -150,6 +150,24 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class MarketOffer {
+	    team: string;
+	    salary: number;
+	    years: number;
+	    mine: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MarketOffer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.team = source["team"];
+	        this.salary = source["salary"];
+	        this.years = source["years"];
+	        this.mine = source["mine"];
+	    }
+	}
 	export class MountainsStanding {
 	    position: number;
 	    riderName: string;
@@ -210,6 +228,7 @@ export namespace app {
 	}
 	export class OfferReply {
 	    ok: boolean;
+	    pending: boolean;
 	    message: string;
 	
 	    static createFrom(source: any = {}) {
@@ -219,6 +238,7 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.ok = source["ok"];
+	        this.pending = source["pending"];
 	        this.message = source["message"];
 	    }
 	}
@@ -600,6 +620,8 @@ export namespace app {
 	    season: SeasonInfo;
 	    wages: number;
 	    nextCommitted: number;
+	    offersOut: number;
+	    offersOpen: number;
 	    nextRiders: number;
 	    roster: number;
 	    confidence: number;
@@ -622,6 +644,8 @@ export namespace app {
 	        this.season = this.convertValues(source["season"], SeasonInfo);
 	        this.wages = source["wages"];
 	        this.nextCommitted = source["nextCommitted"];
+	        this.offersOut = source["offersOut"];
+	        this.offersOpen = source["offersOpen"];
 	        this.nextRiders = source["nextRiders"];
 	        this.roster = source["roster"];
 	        this.confidence = source["confidence"];
@@ -720,6 +744,8 @@ export namespace app {
 	    peakLo: number;
 	    peakHi: number;
 	    prospect: boolean;
+	    offers: MarketOffer[];
+	    decideBy: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SeasonRiderInfo(source);
@@ -763,7 +789,27 @@ export namespace app {
 	        this.peakLo = source["peakLo"];
 	        this.peakHi = source["peakHi"];
 	        this.prospect = source["prospect"];
+	        this.offers = this.convertValues(source["offers"], MarketOffer);
+	        this.decideBy = source["decideBy"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	
 	export class SquadRider {
@@ -803,6 +849,8 @@ export namespace app {
 	    peakLo: number;
 	    peakHi: number;
 	    prospect: boolean;
+	    offers: MarketOffer[];
+	    decideBy: string;
 	    fit: number;
 	    teamRank: number;
 	    loadPct: number;
@@ -853,6 +901,8 @@ export namespace app {
 	        this.peakLo = source["peakLo"];
 	        this.peakHi = source["peakHi"];
 	        this.prospect = source["prospect"];
+	        this.offers = this.convertValues(source["offers"], MarketOffer);
+	        this.decideBy = source["decideBy"];
 	        this.fit = source["fit"];
 	        this.teamRank = source["teamRank"];
 	        this.loadPct = source["loadPct"];
@@ -861,6 +911,24 @@ export namespace app {
 	        this.available = source["available"];
 	        this.why = source["why"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class SquadInfo {
 	    event: SeasonEventInfo;

@@ -720,3 +720,28 @@ table.standings td:not(.num):not(.pos) { white-space: normal; }
 .potential.high b { color: var(--color-text); }
 .potential.limited b { color: var(--color-text-faint, #6d7580); }
 .potential small { font-family: var(--font-mono, monospace); font-size: 0.68rem; color: var(--color-text-faint, #6d7580); }
+
+.market-offers {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 0.8rem;
+  padding: 2px 0 6px;
+}
+
+.market-offers ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.market-offers li.mine {
+  color: var(--color-primary);
+}
+
+.market-offers .num {
+  font-family: var(--font-numeric);
+}

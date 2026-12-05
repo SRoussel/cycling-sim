@@ -124,6 +124,11 @@ type SeasonRiderInfo struct {
 	// the one he rates best first, and the day he decides.
 	Offers   []MarketOffer `json:"offers"`
 	DecideBy string        `json:"decideBy"`
+	// Injury or illness keeping him out until InjuredUntil (empty: fit);
+	// Detrain: how far below his best he is today (fraction of threshold).
+	Injury       string  `json:"injury"`
+	InjuredUntil string  `json:"injuredUntil"`
+	Detrain      float64 `json:"detrain"`
 }
 
 // MarketOffer is a team's open offer to a rider.
@@ -436,6 +441,10 @@ func (a *App) seasonRiderInfos(s *model.Season, srs []model.SeasonRider, pick fu
 		if info.Programme == nil {
 			info.Programme = []string{}
 		}
+		if season.Unavailable(sr, s.Date) {
+			info.Injury, info.InjuredUntil = sr.Injury, sr.InjuredUntil.Format("2006-01-02")
+		}
+		info.Detrain = season.DetrainAt(sr, s.Date)
 		sc := season.Scout(s, sr, levels)
 		info.Scout, info.PeakWKg, info.PeakLo, info.PeakHi, info.Prospect = sc.Grade, sc.PeakWKg, sc.PeakLo, sc.PeakHi, sr.Prospect
 		out = append(out, info)

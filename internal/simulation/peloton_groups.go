@@ -642,6 +642,13 @@ func riderEffort(rs *RiderState, action Action, segment *model.Segment, remainin
 		hours := state.timeToLine(topLine(state.Road)) / 3600
 		return threshold * sustainableFraction(hours), ActionChase
 	}
+	// Stage races: a rider held up by a crash or puncture chases back to the
+	// main field at the pace he can sustain to the finish (he eases once
+	// he's back, see DecideAction).
+	if state != nil && state.IsStageRace && rs.ChaseBack == 2 && action == ActionChase && len(state.Road) > 0 && len(state.Course) > 0 {
+		hours := state.timeToLine(topLine(state.Road)) / 3600
+		return threshold * sustainableFraction(hours), ActionChase
+	}
 	if action == ActionConserve {
 		return steady() * params.ConservePowerPenalty, action
 	}

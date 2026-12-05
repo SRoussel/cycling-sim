@@ -906,3 +906,13 @@ table.standings td:not(.num):not(.pos) { white-space: normal; }
   display: block;
   font-size: 0.75rem;
 }
+
+.roster .sub.injury {
+  display: block;
+  color: var(--color-danger, #f07167);
+}
+
+.roster .sub.injury-back {
+  display: block;
+  color: var(--color-warning, #e9c46a);
+}

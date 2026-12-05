@@ -1,6 +1,7 @@
 package season
 
 import (
+	"fmt"
 	"sort"
 
 	"cycling_sim/internal/database"
@@ -14,7 +15,7 @@ type SquadOption struct {
 	Fit       float64 // standard deviations above the field on this event
 	TeamRank  int     // 1 = the team's best fit for it
 	Load      float64 // racing load at the start
-	LoadPct   float64 // threshold kept with that load (100 = fresh)
+	LoadPct   float64 // threshold kept with that load and what an injury left him short (100 = fresh)
 	FormPct   float64 // seasonal form at the start (100 = at his peak)
 	Planned   bool    // in the team's plan (the squad as it stands)
 	Available bool
@@ -54,10 +55,13 @@ func Squad(db *database.DB, s *model.Season, eventID int64) ([]SquadOption, erro
 		}
 		load := loadAt(sr, days)
 		o := SquadOption{
-			SeasonRider: sr, Fit: fit[sr.ID], Load: load, LoadPct: 100 * LoadFactor(load),
+			SeasonRider: sr, Fit: fit[sr.ID], Load: load, LoadPct: 100 * LoadFactor(load) * (1 - DetrainAt(sr, e.Start)),
 			FormPct: 100 * simulation.SeasonForm(&sr.Rider, e.Start), Planned: planned[sr.ID], Available: true,
 		}
-		if busy[sr.ID] {
+		switch {
+		case Unavailable(sr, e.Start):
+			o.Available, o.Why = false, fmt.Sprintf("%s, out until %s", sr.Injury, sr.InjuredUntil.Format("2 Jan"))
+		case busy[sr.ID]:
 			o.Available, o.Why = false, "racing elsewhere"
 		}
 		out = append(out, o)

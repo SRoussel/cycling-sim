@@ -461,8 +461,19 @@ func DecideAction(rs *RiderState, state *RaceState, hasLeader bool, rng *rand.Ra
 		}
 		// One-day races: a rider dropped behind the main field chases to get
 		// back into the race (in a stage race the gruppetto rides to the cut).
+		// In a stage race a rider held up by a crash or puncture chases back
+		// too, until he's in the main field again.
 		if !state.IsStageRace && state.behindMainField() {
 			return ActionChase
+		}
+		if rs.ChaseBack > 0 {
+			if state.behindMainField() {
+				rs.ChaseBack = 2
+				return ActionChase
+			}
+			if rs.ChaseBack == 2 {
+				rs.ChaseBack = 0
+			}
 		}
 		// What a team rides for follows from its roster, not a random
 		// objective: a team with a sprinter drives the final for the sprint;

@@ -394,6 +394,8 @@ func settleWishes(db *database.DB, p *Prepared, srs []model.SeasonRider, results
 		lead := w.Kind == model.WishLead || w.Kind == model.WishRivalry
 		outcome := model.WishKept
 		switch {
+		case !rode[r.ID] && Unavailable(*r, p.Event.Start):
+			outcome = model.WishExcused // injured or ill
 		case !rode[r.ID]:
 			outcome = model.WishBroken
 		case !lead:
@@ -404,6 +406,8 @@ func settleWishes(db *database.DB, p *Prepared, srs []model.SeasonRider, results
 		}
 		name := p.Event.Name
 		switch {
+		case outcome == model.WishExcused && w.Status == model.WishOpen:
+			w.Status = model.WishExcused
 		case w.Status == model.WishOpen && lead:
 			bump(r, -moraleIgnored)
 			if o := at[w.OtherID]; o != nil {
@@ -419,7 +423,11 @@ func settleWishes(db *database.DB, p *Prepared, srs []model.SeasonRider, results
 			say("%s wanted to ride %s and wasn't picked.", r.Name, name)
 		case outcome == model.WishExcused:
 			w.Status = model.WishExcused
-			say("%s was to lead at %s but didn't finish: the promise stands excused.", r.Name, name)
+			if rode[r.ID] {
+				say("%s was to lead at %s but didn't finish: the promise stands excused.", r.Name, name)
+			} else {
+				say("%s couldn't ride %s (%s): the promise stands excused.", r.Name, name, r.Injury)
+			}
 		case outcome == model.WishKept && lead:
 			bump(r, moraleLeadKept)
 			w.Status = model.WishKept

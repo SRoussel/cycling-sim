@@ -80,10 +80,21 @@ func groupDraft(position int, linedOut bool, seg *model.Segment, speed float64) 
 // riderCdAFactor is the CdA multiplier a group member actually rides at:
 // workers average their turns in the rotation, others sit at their position.
 func riderCdAFactor(rs *RiderState, g *Group, seg *model.Segment) float64 {
+	f := groupDraft(rs.GroupPosition, g.LinedOut, seg, g.Speed)
 	if g.Workers[rs] && g.Rotation > 1 {
-		return rotationFactor(g.Rotation, seg.SurfaceType)
+		f = rotationFactor(g.Rotation, seg.SurfaceType)
 	}
-	return groupDraft(rs.GroupPosition, g.LinedOut, seg, g.Speed)
+	if rs.ChaseBack == 2 {
+		f = math.Min(f, convoyDraft(seg))
+	}
+	return f
+}
+
+// convoyDraft: a rider chasing back to the bunch after a crash or puncture
+// (stage races, see DecideAction) rides up through the team cars, sheltered
+// as on one wheel.
+func convoyDraft(seg *model.Segment) float64 {
+	return draftFor(2, seg.SurfaceType)
 }
 
 // draftFor returns the CdA multiplier for a rider at a position in a group.
@@ -202,7 +213,15 @@ func paceLineSpeed(rps []riderPower, segment *model.Segment, cooperative bool) (
 		handling += float64(w.state.Rider.Handling)
 	}
 	n := float64(k)
-	speed = segmentSpeed(p/n, m/n, cda/n*rotationFactor(k, segment.SurfaceType), segment, int(handling/n))
+	shelter := rotationFactor(k, segment.SurfaceType)
+	convoy := true
+	for _, w := range workers[:k] {
+		convoy = convoy && w.state.ChaseBack == 2
+	}
+	if convoy {
+		shelter = math.Min(shelter, convoyDraft(segment))
+	}
+	speed = segmentSpeed(p/n, m/n, cda/n*shelter, segment, int(handling/n))
 	if ftp > 0 {
 		intensity = p / ftp
 	}

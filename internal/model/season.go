@@ -103,6 +103,12 @@ type SeasonRider struct {
 	// Prospect: an under-23 rider who turns pro next year (any team may sign
 	// him for it from 1 August); he doesn't race in the season.
 	Prospect bool
+	// Injury: what keeps him out (a crash injury or illness) until
+	// InjuredUntil; back, he is Detrain (a fraction of threshold) below his
+	// best, fading over the following weeks.
+	Injury       string
+	InjuredUntil time.Time
+	Detrain      float64
 }
 
 // FreeAgent: a pro without a team (his contract ran out unrenewed).

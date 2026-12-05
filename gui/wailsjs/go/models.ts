@@ -1013,6 +1013,9 @@ export namespace app {
 	    prospect: boolean;
 	    offers: MarketOffer[];
 	    decideBy: string;
+	    injury: string;
+	    injuredUntil: string;
+	    detrain: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new SeasonRiderInfo(source);
@@ -1058,6 +1061,9 @@ export namespace app {
 	        this.prospect = source["prospect"];
 	        this.offers = this.convertValues(source["offers"], MarketOffer);
 	        this.decideBy = source["decideBy"];
+	        this.injury = source["injury"];
+	        this.injuredUntil = source["injuredUntil"];
+	        this.detrain = source["detrain"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1118,6 +1124,9 @@ export namespace app {
 	    prospect: boolean;
 	    offers: MarketOffer[];
 	    decideBy: string;
+	    injury: string;
+	    injuredUntil: string;
+	    detrain: number;
 	    fit: number;
 	    teamRank: number;
 	    loadPct: number;
@@ -1170,6 +1179,9 @@ export namespace app {
 	        this.prospect = source["prospect"];
 	        this.offers = this.convertValues(source["offers"], MarketOffer);
 	        this.decideBy = source["decideBy"];
+	        this.injury = source["injury"];
+	        this.injuredUntil = source["injuredUntil"];
+	        this.detrain = source["detrain"];
 	        this.fit = source["fit"];
 	        this.teamRank = source["teamRank"];
 	        this.loadPct = source["loadPct"];

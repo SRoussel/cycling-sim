@@ -510,7 +510,7 @@ function NextRace({ hub, reload, onRaced }: { hub: app.SeasonHub; reload: () => 
                   <th>Rider</th>
                   <th title="How well the race suits him, against the field">Suits the race</th>
                   <th className="num" title="Seasonal form on the day (100% = at his peak)">Form</th>
-                  <th className="num" title="Threshold kept with his recent racing load (100% = fresh)">Fresh</th>
+                  <th className="num" title="Threshold kept with his recent racing load and any injury he's coming back from (100% = fresh)">Fresh</th>
                   <th className="num">Morale</th>
                   <th className="num">Days</th>
                   <th>Next in his programme</th>
@@ -708,6 +708,11 @@ function Team({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<void>
                 <td>
                   <RiderLink id={r.id} name={r.name} seasonId={sid} bold />
                   <small className="sub">{r.age} · {r.specialty}{r.scout && <> · <span title={`Projected threshold at 26: ${r.peakLo.toFixed(2)}–${r.peakHi.toFixed(2)} W/kg`}>{r.scout.toLowerCase()} potential</span></>}</small>
+                  {r.injury ? (
+                    <small className="sub injury">{capitalise(r.injury)}: out until {dayMonth(r.injuredUntil)}</small>
+                  ) : r.detrain >= 0.01 ? (
+                    <small className="sub injury-back" title="Back from injury or illness: below his best for a few weeks">Back from injury, {Math.round(r.detrain * 100)}% below his best</small>
+                  ) : null}
                 </td>
                 <td className="num">{r.ftp} W<small className="sub">{r.wkg.toFixed(2)} W/kg</small></td>
                 <td>
@@ -1272,3 +1277,8 @@ function History({ hub }: { hub: app.SeasonHub }) {
 }
 
 export default SeasonHub
+
+function capitalise(s: string): string {
+  const t = s.replace(/^an? /, '')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}

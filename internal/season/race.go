@@ -57,12 +57,13 @@ func loadAt(sr model.SeasonRider, days float64) float64 {
 	return sr.Load * math.Exp(-days/LoadDecayDays)
 }
 
-// raceRider is the rider as he starts the race: his threshold scaled by his
-// load (at the start date) and morale.
-func raceRider(sr model.SeasonRider, days float64) model.Rider {
+// raceRider is the rider as he starts the race on day start (days after the
+// season's date): his threshold scaled by his load, his morale and what an
+// injury has left him short of.
+func raceRider(sr model.SeasonRider, days float64, start time.Time) model.Rider {
 	r := sr.Rider
 	load := loadAt(sr, days)
-	r.FTPWatts = int(math.Round(float64(r.FTPWatts) * LoadFactor(load) * MoraleFactor(sr.Morale)))
+	r.FTPWatts = int(math.Round(float64(r.FTPWatts) * LoadFactor(load) * MoraleFactor(sr.Morale) * (1 - DetrainAt(sr, start))))
 	return r
 }
 
@@ -74,6 +75,9 @@ type Prepared struct {
 	Riders []model.Rider
 	OneDay simulation.RaceConfig
 	Stages *service.StageRacePlan
+	// crashes: riders who crashed in it, whether they crashed out and on
+	// which day (set when the result is recorded; injuries follow).
+	crashes map[int64]crash
 }
 
 // Prepare builds an event's field from the season's plan (see planYear):
@@ -113,21 +117,43 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 	picked := idSet(picks)
 	days := e.Start.Sub(s.Date).Hours() / 24
 	var field, mine, spare []model.Rider
+	short := map[string]int{}          // AI teams' planned riders who are injured or ill
+	subs := map[string][]model.Rider{} // and the riders who could stand in
 	for _, sr := range srs {
 		if sr.Retired || sr.Team == "" || busy[sr.ID] {
 			continue
 		}
-		r := raceRider(sr, days)
+		if Unavailable(sr, e.Start) {
+			if sr.Team != s.Team && planned[sr.ID] {
+				short[sr.Team]++
+			}
+			continue
+		}
+		r := raceRider(sr, days, e.Start)
 		switch {
 		case sr.Team != s.Team:
 			if planned[sr.ID] {
 				field = append(field, r)
+			} else {
+				subs[sr.Team] = append(subs[sr.Team], r)
 			}
 		case len(picks) > 0 && picked[sr.ID], len(picks) == 0 && planned[sr.ID]:
 			mine = append(mine, r)
 		default:
 			spare = append(spare, r)
 		}
+	}
+	// An AI team sends a substitute for each planned rider who's out.
+	for _, team := range sortedKeys(short) {
+		n := min(short[team], len(subs[team]))
+		if n == 0 {
+			continue
+		}
+		fill, err := pickField(db, *e, subs[team], 1, n)
+		if err != nil {
+			return nil, err
+		}
+		field = append(field, fill...)
 	}
 	squad := SquadSize(e)
 	if len(mine) > squad {
@@ -151,7 +177,7 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 			return nil, err
 		}
 		race.Date = e.Start
-		p.OneDay = simulation.RaceConfig{Race: race, Course: course, Riders: p.Riders, FormDate: e.Start}
+		p.OneDay = simulation.RaceConfig{Race: race, Course: course, Riders: p.Riders, FormDate: e.Start, IncidentsEnabled: true}
 		return p, nil
 	}
 	sr, err := db.GetStageRace(e.RefID)
@@ -164,6 +190,7 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 	}
 	for i := range stages {
 		stages[i].SeasonalForm = true
+		stages[i].Incidents = true
 		stages[i].Race.Date = inYear(stages[i].Race.Date, s.Year)
 	}
 	p.Stages = &service.StageRacePlan{StageRace: sr, Stages: stages, StageInfos: infos, Riders: p.Riders}
@@ -261,8 +288,12 @@ func Simulate(db *database.DB, p *Prepared, seed int64) error {
 // racing load, and moves the season on to the race's date.
 func RecordOneDay(db *database.DB, p *Prepared, results []model.RaceResult) error {
 	teams := teamsOf(p.Riders)
+	p.crashes = map[int64]crash{}
 	var out []model.SeasonResult
 	for _, r := range results {
+		if r.Crashed {
+			p.crashes[r.RiderID] = crash{out: r.Abandoned, day: p.Event.Start}
+		}
 		out = append(out, model.SeasonResult{
 			SeasonID: p.Season.ID, EventID: p.Event.ID, Year: p.Season.Year, RiderID: r.RiderID, Team: teams[r.RiderID],
 			Kind: model.ResultRace, Position: r.Position, GapS: r.TimeGapSeconds,
@@ -275,9 +306,17 @@ func RecordOneDay(db *database.DB, p *Prepared, results []model.RaceResult) erro
 // RecordStageRace saves every stage result and the final GC with their points.
 func RecordStageRace(db *database.DB, p *Prepared, out service.StageRaceOutput) error {
 	teams := teamsOf(p.Riders)
+	p.crashes = map[int64]crash{}
 	var rs []model.SeasonResult
 	for i, stage := range out.Results {
+		day := p.Event.Start.AddDate(0, 0, i)
+		if p.Stages != nil && i < len(p.Stages.Stages) && !p.Stages.Stages[i].Race.Date.IsZero() {
+			day = p.Stages.Stages[i].Race.Date
+		}
 		for _, r := range stage {
+			if c, seen := p.crashes[r.RiderID]; r.Crashed && (!seen || !c.out && r.Abandoned) {
+				p.crashes[r.RiderID] = crash{out: r.Abandoned, day: day}
+			}
 			rs = append(rs, model.SeasonResult{
 				SeasonID: p.Season.ID, EventID: p.Event.ID, Year: p.Season.Year, RiderID: r.RiderID, Team: teams[r.RiderID],
 				Kind: model.ResultStage, Stage: i + 1, Position: r.Position, GapS: r.TimeGapSeconds,
@@ -345,6 +384,7 @@ func finish(db *database.DB, p *Prepared, results []model.SeasonResult) error {
 	if err != nil {
 		return err
 	}
+	wishNews = append(wishNews, applyInjuries(p, srs, p.Season.Date)...)
 	if err := db.SaveSeasonRiders(p.Season.ID, srs); err != nil {
 		return err
 	}
@@ -441,4 +481,13 @@ func ordinal(n int) string {
 		}
 	}
 	return fmt.Sprintf("%d%s", n, suffix)
+}
+
+func sortedKeys(m map[string]int) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

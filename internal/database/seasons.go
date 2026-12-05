@@ -62,6 +62,9 @@ CREATE TABLE IF NOT EXISTS season_riders (
 	next_contract_end INTEGER NOT NULL DEFAULT 0,
 	peaks TEXT NOT NULL DEFAULT '',
 	prospect INTEGER NOT NULL DEFAULT 0,
+	injury TEXT NOT NULL DEFAULT '',
+	injured_until TEXT NOT NULL DEFAULT '',
+	detrain REAL NOT NULL DEFAULT 0,
 	PRIMARY KEY (season_id, rider_id),
 	FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE CASCADE
 );
@@ -248,8 +251,9 @@ func (db *DB) SaveSeasonRiders(seasonID int64, riders []model.SeasonRider) error
 	stmt, err := tx.Prepare(`INSERT OR REPLACE INTO season_riders (season_id, rider_id, name, team, nationality, age,
 		weight_kg, height_cm, ftp_watts, max_sprint_watts, vo2max_watts, cda, climbing_ability, sprint_ability,
 		tt_ability, descending_ability, handling, endurance, recovery, consistency, tactical_awareness, punch, repeatability,
-		contract_end, salary, morale, load, race_days, retired, potential, next_team, next_salary, next_contract_end, peaks, prospect)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		contract_end, salary, morale, load, race_days, retired, potential, next_team, next_salary, next_contract_end, peaks, prospect,
+		injury, injured_until, detrain)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
@@ -260,7 +264,8 @@ func (db *DB) SaveSeasonRiders(seasonID int64, riders []model.SeasonRider) error
 			r.FTPWatts, r.MaxSprintWatts, r.VO2MaxWatts, r.CdA, r.ClimbingAbility, r.SprintAbility, r.TTAbility,
 			r.DescendingAbility, r.Handling, r.Endurance, r.Recovery, r.Consistency, r.TacticalAwareness,
 			r.PunchRating(), r.RepeatabilityRating(), sr.ContractEnd, sr.Salary, sr.Morale, sr.Load, sr.RaceDays, boolInt(sr.Retired), sr.Potential,
-			sr.NextTeam, sr.NextSalary, sr.NextContractEnd, joinDays(r.Peaks()), boolInt(sr.Prospect)); err != nil {
+			sr.NextTeam, sr.NextSalary, sr.NextContractEnd, joinDays(r.Peaks()), boolInt(sr.Prospect),
+			sr.Injury, dateOrEmpty(sr.InjuredUntil), sr.Detrain); err != nil {
 			return fmt.Errorf("saving season rider %d: %w", r.ID, err)
 		}
 	}
@@ -272,7 +277,8 @@ func (db *DB) ListSeasonRiders(seasonID int64) ([]model.SeasonRider, error) {
 	rows, err := db.Query(`SELECT rider_id, name, team, nationality, age, weight_kg, height_cm, ftp_watts,
 		max_sprint_watts, vo2max_watts, cda, climbing_ability, sprint_ability, tt_ability, descending_ability,
 		handling, endurance, recovery, consistency, tactical_awareness, punch, repeatability, contract_end, salary, morale, load,
-		race_days, retired, potential, next_team, next_salary, next_contract_end, peaks, prospect
+		race_days, retired, potential, next_team, next_salary, next_contract_end, peaks, prospect,
+		injury, injured_until, detrain
 		FROM season_riders WHERE season_id = ? ORDER BY rider_id`, seasonID)
 	if err != nil {
 		return nil, err
@@ -284,17 +290,22 @@ func (db *DB) ListSeasonRiders(seasonID int64) ([]model.SeasonRider, error) {
 		var retired int
 		var peaks string
 		var prospect int
+		var injuredUntil string
 		r := &sr.Rider
 		if err := rows.Scan(&r.ID, &r.Name, &r.Team, &r.Nationality, &r.Age, &r.WeightKg, &r.HeightCm,
 			&r.FTPWatts, &r.MaxSprintWatts, &r.VO2MaxWatts, &r.CdA, &r.ClimbingAbility, &r.SprintAbility,
 			&r.TTAbility, &r.DescendingAbility, &r.Handling, &r.Endurance, &r.Recovery, &r.Consistency,
 			&r.TacticalAwareness, &r.Punch, &r.Repeatability, &sr.ContractEnd, &sr.Salary, &sr.Morale, &sr.Load, &sr.RaceDays, &retired,
-			&sr.Potential, &sr.NextTeam, &sr.NextSalary, &sr.NextContractEnd, &peaks, &prospect); err != nil {
+			&sr.Potential, &sr.NextTeam, &sr.NextSalary, &sr.NextContractEnd, &peaks, &prospect,
+			&sr.Injury, &injuredUntil, &sr.Detrain); err != nil {
 			return nil, err
 		}
 		sr.Retired = retired != 0
 		copy(r.PeakDays[:], splitDays(peaks))
 		sr.Prospect = prospect != 0
+		if injuredUntil != "" {
+			sr.InjuredUntil = parseDate(injuredUntil)
+		}
 		out = append(out, sr)
 	}
 	return out, rows.Err()
@@ -460,6 +471,16 @@ var seasonMigrations = []string{
 	`ALTER TABLE seasons ADD COLUMN prospects_year INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE seasons ADD COLUMN market_year INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE seasons ADD COLUMN wishes_year INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE season_riders ADD COLUMN injury TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE season_riders ADD COLUMN injured_until TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE season_riders ADD COLUMN detrain REAL NOT NULL DEFAULT 0`,
+}
+
+func dateOrEmpty(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format(dateLayout)
 }
 
 // ListWishes returns a season's riders' wishes (year 0: every year), oldest first.

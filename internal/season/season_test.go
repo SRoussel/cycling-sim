@@ -585,3 +585,55 @@ func TestWishes(t *testing.T) {
 		}
 	}
 }
+
+// Injuries: a rider who crashes out is out for a while, misses the races in
+// that time and comes back below his best.
+func TestInjuries(t *testing.T) {
+	db := seededDB(t)
+	team := someTeam(t, db)
+	s, _ := New(db, team, "")
+	events, _ := db.ListSeasonEvents(s.ID, s.Year)
+	e := events[0]
+	srs, _ := db.ListSeasonRiders(s.ID)
+	var mine model.SeasonRider
+	for _, sr := range srs {
+		if sr.Team == team {
+			mine = sr
+			break
+		}
+	}
+	p := &Prepared{Season: s, Event: &e, crashes: map[int64]crash{mine.ID: {out: true, day: e.Start}}}
+	news := applyInjuries(p, srs, s.Date)
+	var hurtR model.SeasonRider
+	for _, sr := range srs {
+		if sr.ID == mine.ID {
+			hurtR = sr
+		}
+	}
+	if hurtR.Injury == "" || !hurtR.InjuredUntil.After(e.Start) || len(news) == 0 {
+		t.Fatalf("crashed out but not hurt: %+v, news %v", hurtR.Injury, news)
+	}
+	_ = db.SaveSeasonRiders(s.ID, srs)
+	// He misses a race before he's back.
+	for _, next := range events[1:] {
+		if !next.Start.Before(hurtR.InjuredUntil) {
+			break
+		}
+		sq, err := Squad(db, s, next.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range sq {
+			if o.ID == mine.ID && o.Available {
+				t.Errorf("%s available for %s while out until %s", o.Name, next.Name, hurtR.InjuredUntil.Format("2 Jan"))
+			}
+		}
+		break
+	}
+	// Back, he's below his best; weeks later nearly at it.
+	back := raceRider(hurtR, 0, hurtR.InjuredUntil)
+	later := raceRider(hurtR, 0, hurtR.InjuredUntil.AddDate(0, 0, 60))
+	if back.FTPWatts >= later.FTPWatts {
+		t.Errorf("threshold back %d, two months later %d", back.FTPWatts, later.FTPWatts)
+	}
+}

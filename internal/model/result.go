@@ -8,6 +8,8 @@ type RaceResult struct {
 	Position          int
 	FinishTimeSeconds float64
 	TimeGapSeconds    float64
+	Crashed           bool // he crashed (not stored)
+	Abandoned         bool // he crashed out (not stored; Position 0 without it is a time cut)
 }
 
 // GCStanding stores the general classification standing after a stage.

@@ -49,8 +49,10 @@ func ApplyIncidents(riders []*RiderState, segment *model.Segment, rng *rand.Rand
 			penalty := 30.0 + rng.Float64()*30.0
 			rs.TotalPenalty += penalty
 			rs.TotalTime += penalty
+			rs.ChaseBack = 1
 		} else {
 			// Crash: chance it ends race (DNF) depends on handling and terrain
+			rs.Crashed = true
 			dnfChance := 0.08
 			if segment.SurfaceType.Unpaved() || segment.IsTechnical || segment.GradientPct < -3.0 {
 				dnfChance = 0.15
@@ -71,6 +73,7 @@ func ApplyIncidents(riders []*RiderState, segment *model.Segment, rng *rand.Rand
 				penalty := 120.0 + rng.Float64()*180.0
 				rs.TotalPenalty += penalty
 				rs.TotalTime += penalty
+				rs.ChaseBack = 1
 				// Reduce FTP temporarily from injuries
 				rs.EffectiveFTP = int(float64(rs.EffectiveFTP) * 0.90)
 			}

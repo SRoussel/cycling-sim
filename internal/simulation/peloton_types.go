@@ -15,20 +15,24 @@ const (
 type RiderState struct {
 	Rider            *model.Rider
 	WPrime           *WPrimeState
-	FormFactor       float64  // daily form multiplier (from randomness)
-	TotalTime        float64  // accumulated time in seconds
-	GroupID          int      // which group the rider is in
-	GroupPosition    int      // position within group
-	Dropped          bool     // can't stay with group
-	EffectiveFTP     int      // FTP after fatigue adjustment
-	LastSegmentPower float64  // power used for the current segment (after tactics)
-	LastSpeed        float64  // m/s over the last step (accordion costs)
-	DNF              bool     // did not finish (e.g., crash)
-	TotalPenalty     float64  // cumulative penalty time from incidents
-	TeamRole         TeamRole // role within team (leader, sprinter, domestique)
-	WorkKJ           float64  // work done so far this race (for durability)
-	FuelKJ           float64  // carbohydrate left (metabolic kJ, see fuel.go)
-	fuelSet          bool
+	FormFactor       float64 // daily form multiplier (from randomness)
+	TotalTime        float64 // accumulated time in seconds
+	GroupID          int     // which group the rider is in
+	GroupPosition    int     // position within group
+	Dropped          bool    // can't stay with group
+	EffectiveFTP     int     // FTP after fatigue adjustment
+	LastSegmentPower float64 // power used for the current segment (after tactics)
+	LastSpeed        float64 // m/s over the last step (accordion costs)
+	DNF              bool    // did not finish (e.g., crash)
+	Crashed          bool    // crashed in this race (reported in the result; the season's injuries)
+	// ChaseBack: a crash or puncture held him up (1); he is chasing to get
+	// back into the main field (2) until he's in it.
+	ChaseBack    int
+	TotalPenalty float64  // cumulative penalty time from incidents
+	TeamRole     TeamRole // role within team (leader, sprinter, domestique)
+	WorkKJ       float64  // work done so far this race (for durability)
+	FuelKJ       float64  // carbohydrate left (metabolic kJ, see fuel.go)
+	fuelSet      bool
 	// reserveRecent: recent W' changes by cause (effort_why.go; telemetry only).
 	reserveRecent [nCauses]float64
 }

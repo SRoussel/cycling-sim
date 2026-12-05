@@ -856,13 +856,19 @@ function Contracts({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<
     load()
   }, [load])
 
-  const offer = async (r: app.SeasonRiderInfo, salary: number, years: number) => {
-    const res = await App.OfferContract(s.id, r.id, salary, years)
+  const offer = async (r: app.SeasonRiderInfo, salary: number, years: number): Promise<OfferAnswer> => {
+    let res: OfferAnswer
+    try {
+      res = await App.OfferContract(s.id, r.id, salary, years)
+    } catch (e) {
+      res = { ok: false, message: `The offer failed: ${e}` }
+    }
     setReply(res)
     if (res.ok) {
       await load()
       await reload()
     }
+    return res
   }
   const autoRenew = async () => {
     const lines = await App.AutoRenewContracts(s.id)
@@ -918,9 +924,11 @@ function Contracts({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<
   )
 }
 
+type OfferAnswer = { ok: boolean; message: string }
+
 function OfferTable({ riders, onOffer, action, showTeam }: {
   riders: app.SeasonRiderInfo[]
-  onOffer: (r: app.SeasonRiderInfo, salary: number, years: number) => void
+  onOffer: (r: app.SeasonRiderInfo, salary: number, years: number) => Promise<OfferAnswer>
   action: string
   showTeam?: boolean
 }) {
@@ -953,14 +961,17 @@ function OfferTable({ riders, onOffer, action, showTeam }: {
 
 function OfferRow({ r, onOffer, action, showTeam }: {
   r: app.SeasonRiderInfo
-  onOffer: (r: app.SeasonRiderInfo, salary: number, years: number) => void
+  onOffer: (r: app.SeasonRiderInfo, salary: number, years: number) => Promise<OfferAnswer>
   action: string
   showTeam?: boolean
 }) {
   const sid = useSeasonId()
   const [salary, setSalary] = useState(r.ask)
   const [years, setYears] = useState(2)
+  const [answer, setAnswer] = useState<OfferAnswer | null>(null)
+  const cols = showTeam ? 11 : 10
   return (
+    <>
     <tr>
       <td title={ratingsTitle(r)}><RiderLink id={r.id} name={r.name} seasonId={sid} bold /></td>
       <td>{r.age}</td>
@@ -977,9 +988,15 @@ function OfferRow({ r, onOffer, action, showTeam }: {
         <select value={years} onChange={(e) => setYears(Number(e.target.value))} title="Years">
           {[1, 2, 3, 4].map((y) => <option key={y} value={y}>{y} yr</option>)}
         </select>
-        <button className="secondary" onClick={() => onOffer(r, salary, years)}>{action}</button>
+        <button className="secondary" onClick={async () => setAnswer(await onOffer(r, salary, years))}>{action}</button>
       </td>
     </tr>
+    {answer && !answer.ok && (
+      <tr className="offer-answer">
+        <td colSpan={cols}><div className="reply no">{answer.message}</div></td>
+      </tr>
+    )}
+    </>
   )
 }
 

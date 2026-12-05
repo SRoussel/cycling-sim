@@ -863,7 +863,9 @@ function Contracts({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<
     } catch (e) {
       res = { ok: false, pending: false, message: `The offer failed: ${e}` }
     }
-    setReply(res)
+    // A signing shows above the tables (his row goes); any other answer
+    // shows on his row.
+    setReply(res.ok ? res : null)
     if (res.ok || res.pending) {
       await load()
       await reload()
@@ -1022,9 +1024,10 @@ function OfferRow({ r, onOffer, onWithdraw, action, showTeam }: {
           <div className="market-offers">
             <span className="muted">Decides by <b>{dayMonth(r.decideBy)}</b>. Offers, the one he rates best first:</span>
             <ol>
-              {offers.map((o) => (
+              {offers.map((o, i) => (
                 <li key={o.team} className={o.mine ? 'mine' : ''}>
-                  {o.mine ? <b>Your offer</b> : <><Jersey team={o.team} /> {o.team}</>} <span className="num">{money(o.salary)}</span> · {o.years} yr
+                  <span className="offer-rank">{i + 1}.</span>
+                  {o.mine ? <b>Your offer</b> : <><Jersey team={o.team} /> {o.team}</>} <b>{money(o.salary)}</b> · {o.years} yr
                 </li>
               ))}
             </ol>

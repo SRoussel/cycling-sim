@@ -733,15 +733,17 @@ table.standings td:not(.num):not(.pos) { white-space: normal; }
 .market-offers ol {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 22px;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.market-offers .offer-rank {
+  color: var(--color-text-muted);
+  margin-right: 4px;
 }
 
 .market-offers li.mine {
   color: var(--color-primary);
-}
-
-.market-offers .num {
-  font-family: var(--font-numeric);
 }

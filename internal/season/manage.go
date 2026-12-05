@@ -446,7 +446,8 @@ func Offer(db *database.DB, s *model.Season, riderID int64, salary, years int) (
 	if !free && len(rivals) > 0 {
 		mine := model.Offer{SeasonID: s.ID, RiderID: sr.ID, Team: s.Team, Salary: salary, Years: years, DecideBy: rivals[0].DecideBy}
 		rng := rand.New(rand.NewSource(s.ID*7919 + sr.ID*104729 + int64(salary)*31 + int64(years) + s.Date.Unix()/86400))
-		raised := counter(*sr, rivals, mine, ranks, rng)
+		room, _ := aiRoom(s, srs, offers, sr.ID)
+		raised := counter(*sr, rivals, mine, ranks, room, rng)
 		SortOffers(*sr, rivals, ranks)
 		myScore, best := OfferScore(*sr, mine, ranks), OfferScore(*sr, rivals[0], ranks)
 		if myScore >= closeMargin*best {

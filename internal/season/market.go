@@ -93,6 +93,39 @@ func Ask(s *model.Season, sr model.SeasonRider, value float64, ranks map[string]
 
 func round10(x float64) int { return int(math.Round(x/10) * 10) }
 
+// aiBudgetFactor: an AI team's wage budget is its wage bill this year
+// times this (the player's team starts on the same rule, see New).
+const aiBudgetFactor = 1.08
+
+// fillReserve: what an AI team keeps back per place still to fill on its
+// roster for next year (thousand euro).
+const fillReserve = 200
+
+// aiRoom is what each AI team can still offer for next year: its budget
+// less what it has committed, its open offers (but to the rider except)
+// and a reserve for filling its roster. Also returns the places it has left.
+func aiRoom(s *model.Season, srs []model.SeasonRider, offers []model.Offer, except int64) (room, places map[string]int) {
+	room, places = map[string]int{}, map[string]int{}
+	bill := map[string]int{}
+	for _, sr := range srs {
+		if !sr.Retired && sr.Team != "" && sr.Team != s.Team {
+			bill[sr.Team] += sr.Salary
+		}
+	}
+	for t, b := range bill {
+		next, n := NextWageBill(srs, t, s.Year)
+		for _, o := range offers {
+			if o.Team == t && o.RiderID != except {
+				next += o.Salary
+				n++
+			}
+		}
+		places[t] = MaxRoster - n
+		room[t] = int(float64(b)*aiBudgetFactor) - next - fillReserve*max(0, RosterTarget-n-1)
+	}
+	return room, places
+}
+
 // EnsureMarket opens the year's market once the transfer period has begun:
 // AI teams make their offers. Once a year.
 func EnsureMarket(db *database.DB, s *model.Season) error {
@@ -130,14 +163,9 @@ func EnsureMarket(db *database.DB, s *model.Season) error {
 
 func openMarket(s *model.Season, srs []model.SeasonRider, values map[int64]float64, ranks map[string]int,
 	offers *[]model.Offer, rng *rand.Rand, date time.Time) []model.NewsItem {
-	// AI teams with room next year.
-	room := map[string]int{}
-	for t := range ranks {
-		if t != "" && t != s.Team {
-			_, n := NextWageBill(srs, t, s.Year)
-			room[t] = MaxRoster - n
-		}
-	}
+	// AI teams with money and places left next year; each bid takes its
+	// share (the best riders are bid for first).
+	room, places := aiRoom(s, srs, *offers, 0)
 	var teams []string
 	for t := range room {
 		teams = append(teams, t)
@@ -155,11 +183,15 @@ func openMarket(s *model.Season, srs []model.SeasonRider, values map[int64]float
 		sr := srs[i]
 		v := values[sr.ID]
 		n := int(suitorRate(v) + rng.Float64())
+		// A team bids what he's worth plus the 15% it takes to move him; a
+		// weaker team doesn't pay his premium for stepping down, so its
+		// offer weighs less with him. Only teams that can afford it bid.
+		worth := float64(SalaryFor(v, sr.Age+1)) * 1.15
 		// Suitors drawn without repeats, the stronger teams more often
 		// (weight rank^-0.75).
 		var pool []string
 		for _, t := range teams {
-			if t != sr.Team && room[t] > 0 {
+			if t != sr.Team && places[t] > 0 && float64(room[t]) >= 0.95*worth {
 				pool = append(pool, t)
 			}
 		}
@@ -179,16 +211,15 @@ func openMarket(s *model.Season, srs []model.SeasonRider, values map[int64]float
 			}
 			t := pool[j]
 			pool = append(pool[:j], pool[j+1:]...)
-			// A team bids what he's worth plus the 15% it takes to move
-			// him; a weaker team doesn't pay his premium for stepping down,
-			// so its offer weighs less with him.
-			sal := round10(float64(SalaryFor(v, sr.Age+1)) * 1.15 * (0.95 + 0.2*rng.Float64()))
+			sal := min(round10(worth*(0.95+0.2*rng.Float64())), room[t])
 			years := 1 + rng.Intn(3)
 			if sr.Age >= 32 {
 				years = 1 + rng.Intn(2)
 			}
 			*offers = append(*offers, model.Offer{SeasonID: s.ID, RiderID: sr.ID, Team: t, Salary: sal, Years: years,
 				MaxSalary: round10(float64(sal) * (1.05 + 0.25*rng.Float64())), DecideBy: decide})
+			room[t] -= sal
+			places[t]--
 			got = append(got, t)
 		}
 		if len(got) == 0 {
@@ -320,9 +351,10 @@ func SortOffers(sr model.SeasonRider, os []model.Offer, ranks map[string]int) {
 }
 
 // counter: the player's offer o leads; each rival AI team may raise its own
-// to beat it (by 3-10% in the rider's eyes) up to its limit. Returns what
-// they did.
-func counter(sr model.SeasonRider, offers []model.Offer, mine model.Offer, ranks map[string]int, rng *rand.Rand) []string {
+// to beat it (by 3-10% in the rider's eyes) up to its limit and what its
+// budget has room for (room: without its offer to this rider). Returns
+// what they did.
+func counter(sr model.SeasonRider, offers []model.Offer, mine model.Offer, ranks map[string]int, room map[string]int, rng *rand.Rand) []string {
 	var out []string
 	best := OfferScore(sr, mine, ranks)
 	for k := range offers {
@@ -331,7 +363,7 @@ func counter(sr model.SeasonRider, offers []model.Offer, mine model.Offer, ranks
 			continue
 		}
 		need := best * (1.03 + 0.07*rng.Float64()) * pullFactor(sr, o.Team, ranks) / yearsWorth(sr, o.Years)
-		sal := min(round10(need), o.MaxSalary)
+		sal := min(round10(need), o.MaxSalary, room[o.Team])
 		if float64(sal)*yearsWorth(sr, o.Years)/pullFactor(sr, o.Team, ranks) <= best {
 			continue // can't go that high
 		}

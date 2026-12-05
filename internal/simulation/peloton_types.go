@@ -25,6 +25,7 @@ type RiderState struct {
 	LastSpeed        float64 // m/s over the last step (accordion costs)
 	DNF              bool    // did not finish (e.g., crash)
 	Crashed          bool    // crashed in this race (reported in the result; the season's injuries)
+	Hurt             bool    // crashed and rode on hurt (well down on power for the day)
 	// ChaseBack: a crash or puncture held him up (1); he is chasing to get
 	// back into the main field (2) until he's in it.
 	ChaseBack    int

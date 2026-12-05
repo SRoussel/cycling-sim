@@ -6,6 +6,9 @@ import (
 	"cycling_sim/internal/model"
 )
 
+// crashHurtShare: the share of crashes a rider rides on from hurt.
+const crashHurtShare = 0.3
+
 // ApplyIncidents randomly applies crashes/punctures to riders in a segment.
 // Crashes are more likely on technical terrain, punctures are rare throughout.
 // Probability is very low to not overwhelm race results with random bad luck.
@@ -74,8 +77,15 @@ func ApplyIncidents(riders []*RiderState, segment *model.Segment, rng *rand.Rand
 				rs.TotalPenalty += penalty
 				rs.TotalTime += penalty
 				rs.ChaseBack = 1
-				// Reduce FTP temporarily from injuries
-				rs.EffectiveFTP = int(float64(rs.EffectiveFTP) * 0.90)
+				// Shaken, he rides on 10% down for the day; hurt (about a
+				// third of crashes he rides on from), 15-30% down: he limps
+				// home many minutes behind (the season injures him).
+				loss := 0.90
+				if rng.Float64() < crashHurtShare {
+					rs.Hurt = true
+					loss = 0.70 + 0.15*rng.Float64()
+				}
+				rs.EffectiveFTP = int(float64(rs.EffectiveFTP) * loss)
 			}
 		}
 	}

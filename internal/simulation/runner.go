@@ -548,6 +548,7 @@ func SimulateRoadRaceWithProgress(config RaceConfig, onProgress func(ProgressSna
 			TimeGapSeconds:    rs.TotalTime - winnerTime,
 			Crashed:           rs.Crashed,
 			Abandoned:         rs.DNF,
+			Hurt:              rs.Hurt,
 		}
 		if rs.DNF {
 			result.Position = 0

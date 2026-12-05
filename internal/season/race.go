@@ -292,7 +292,7 @@ func RecordOneDay(db *database.DB, p *Prepared, results []model.RaceResult) erro
 	var out []model.SeasonResult
 	for _, r := range results {
 		if r.Crashed {
-			p.crashes[r.RiderID] = crash{out: r.Abandoned, day: p.Event.Start}
+			p.crashes[r.RiderID] = crash{out: r.Abandoned, hurt: r.Hurt, day: p.Event.Start}
 		}
 		out = append(out, model.SeasonResult{
 			SeasonID: p.Season.ID, EventID: p.Event.ID, Year: p.Season.Year, RiderID: r.RiderID, Team: teams[r.RiderID],
@@ -314,8 +314,8 @@ func RecordStageRace(db *database.DB, p *Prepared, out service.StageRaceOutput) 
 			day = p.Stages.Stages[i].Race.Date
 		}
 		for _, r := range stage {
-			if c, seen := p.crashes[r.RiderID]; r.Crashed && (!seen || !c.out && r.Abandoned) {
-				p.crashes[r.RiderID] = crash{out: r.Abandoned, day: day}
+			if c, seen := p.crashes[r.RiderID]; r.Crashed && (!seen || !c.out && (r.Abandoned || r.Hurt && !c.hurt)) {
+				p.crashes[r.RiderID] = crash{out: r.Abandoned, hurt: r.Hurt, day: day}
 			}
 			rs = append(rs, model.SeasonResult{
 				SeasonID: p.Season.ID, EventID: p.Event.ID, Year: p.Season.Year, RiderID: r.RiderID, Team: teams[r.RiderID],

@@ -2,9 +2,9 @@ package season
 
 // Injuries and illness. Season races are run with crashes on (as the
 // validation runs them). A rider who crashes out is hurt: a few days, weeks
-// or, now and then, months; one who crashes and rides on is sometimes hurt
-// a little. Riders also fall ill now and then (about one and a half times a
-// year, a few days to two weeks). An injured or ill rider rides no race that
+// or, now and then, months; one who rode on hurt (the race decides, see
+// simulation.crashHurtShare) misses a few days. Riders also fall ill now and
+// then (about one and a half times a year, a few days to two weeks). An injured or ill rider rides no race that
 // starts before he's back, on any team; back, he's below his best by 0.2%
 // of threshold per day out (at most 8%), fading over about two weeks.
 
@@ -18,8 +18,7 @@ import (
 )
 
 const (
-	illnessPerYear     = 1.5  // bouts of illness a rider has a year
-	crashHurtChance    = 0.25 // a crash he rode on from leaves him hurt
+	illnessPerYear     = 1.5 // bouts of illness a rider has a year
 	detrainPerDay      = 0.002
 	detrainMax         = 0.08
 	detrainFadeDays    = 14.0
@@ -27,10 +26,11 @@ const (
 	newsSalaryInjuries = 1500 // other teams' injuries make the news from this salary (thousand euro)
 )
 
-// crash: a rider crashed in an event, on a day; out: he didn't finish.
+// crash: a rider crashed in an event, on a day; out: he didn't finish;
+// hurt: he rode on hurt.
 type crash struct {
-	out bool
-	day time.Time
+	out, hurt bool
+	day       time.Time
 }
 
 // injury is a kind of injury or illness and how long it keeps a rider out.
@@ -113,7 +113,7 @@ func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time) []mode
 			} else {
 				say(*sr, "%s crashed out of %s with %s.", sr.Name, p.Event.Name, what)
 			}
-		case rng.Float64() < crashHurtChance:
+		case c.hurt:
 			what, until := hurt(sr, minorInjuries, c.day, rng)
 			if sr.Team == s.Team && until.After(end) {
 				say(*sr, "%s crashed at %s and rode on, but has %s: out until %s.", sr.Name, p.Event.Name, what, back(until))

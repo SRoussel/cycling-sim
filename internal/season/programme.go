@@ -20,9 +20,12 @@ type PlanEvent struct {
 	Event   model.SeasonEvent
 	Planned bool    // he's in the team's squad for it
 	Peak    bool    // he peaks for it (the player's choice)
-	FormPct float64 // his seasonal form there, % of his peak, with the current targets
-	Squad   int     // riders the team has planned for it
-	Size    int     // squad size
+	FormPct float64 // his seasonal form there, % of his peak, with the current targets (and altitude camps)
+	// His training camps before it (altitude, recon).
+	Altitude, Recon bool
+	Away            string // the camp he's at during it (empty: none)
+	Squad           int    // riders the team has planned for it
+	Size            int    // squad size
 }
 
 // eventDay is the day of the year a peak for e is centred on (its middle).
@@ -52,13 +55,27 @@ func RiderPlan(db *database.DB, s *model.Season, riderID int64) (*model.SeasonRi
 	for _, x := range srs {
 		ours[x.ID] = x.Team == s.Team && !x.Retired
 	}
+	allCamps, err := db.ListCamps(s.ID, s.Year)
+	if err != nil {
+		return nil, nil, err
+	}
+	camps := campsBy(allCamps)[riderID]
 	var out []PlanEvent
 	for _, e := range events {
 		if e.Done {
 			continue
 		}
 		mid := e.Start.AddDate(0, 0, (e.Days()-1)/2) // a stage race's form: at its middle
-		p := PlanEvent{Event: e, Size: SquadSize(&e), FormPct: 100 * simulation.SeasonForm(&sr.Rider, mid)}
+		p := PlanEvent{Event: e, Size: SquadSize(&e), FormPct: 100 * simulation.SeasonForm(&sr.Rider, mid) * AltitudeFactor(camps, mid)}
+		for _, c := range camps {
+			if c.EventID == e.ID {
+				p.Altitude = p.Altitude || c.Kind == model.CampAltitude
+				p.Recon = p.Recon || c.Kind == model.CampRecon
+			}
+		}
+		if c := awayAt(camps, e.Start, e.End); c != nil {
+			p.Away = campName(c.Kind)
+		}
 		for _, id := range entries[e.ID] {
 			if ours[id] {
 				p.Squad++
@@ -113,6 +130,11 @@ func SetRiderPlan(db *database.DB, s *model.Season, riderID int64, planned, peak
 	for _, id := range peaks {
 		peak[id] = true
 	}
+	allCamps, err := db.ListCamps(s.ID, s.Year)
+	if err != nil {
+		return err
+	}
+	camps := campsBy(allCamps)[riderID]
 	var days []float64
 	for _, e := range events {
 		if peak[e.ID] {
@@ -139,6 +161,9 @@ func SetRiderPlan(db *database.DB, s *model.Season, riderID int64, planned, peak
 			continue
 		}
 		if want[e.ID] {
+			if c := awayAt(camps, e.Start, e.End); c != nil {
+				return fmt.Errorf("%s is at %s from %s to %s: call it off first", sr.Name, campName(c.Kind), c.Start.Format("2 Jan"), c.End.Format("2 Jan"))
+			}
 			if squad >= SquadSize(&e) {
 				var who []string
 				for _, id := range ids {

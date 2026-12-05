@@ -174,6 +174,10 @@ export function SetInteractiveSpeed(arg1, arg2) {
   return window['go']['app']['App']['SetInteractiveSpeed'](arg1, arg2);
 }
 
+export function SetRiderCamp(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['App']['SetRiderCamp'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function SetRiderCommand(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['SetRiderCommand'](arg1, arg2, arg3, arg4);
 }

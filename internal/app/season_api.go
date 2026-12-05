@@ -269,7 +269,9 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 		return SeasonHub{}, err
 	}
 	a.seasonMu.Lock()
-	err = season.EnsureWishes(a.db, s)
+	if err = season.EnsureCamps(a.db, s); err == nil {
+		err = season.EnsureWishes(a.db, s)
+	}
 	a.seasonMu.Unlock()
 	if err != nil {
 		return SeasonHub{}, err
@@ -878,6 +880,10 @@ type PlanEventInfo struct {
 	FormPct float64         `json:"formPct"`
 	Squad   int             `json:"squad"`
 	Size    int             `json:"size"`
+	// Training camps before it, and the camp he's at during it (empty: none).
+	Altitude bool   `json:"altitude"`
+	Recon    bool   `json:"recon"`
+	Away     string `json:"away"`
 }
 
 // GetRiderPlan returns a rider's plan for the rest of the year.
@@ -894,9 +900,21 @@ func (a *App) GetRiderPlan(id, riderID int64) (RiderPlanInfo, error) {
 		MaxPeaks: model.MaxPeaks, Events: []PlanEventInfo{}}
 	for _, p := range plan {
 		out.Events = append(out.Events, PlanEventInfo{Event: eventInfo(p.Event), Planned: p.Planned, Peak: p.Peak,
-			FormPct: p.FormPct, Squad: p.Squad, Size: p.Size})
+			FormPct: p.FormPct, Squad: p.Squad, Size: p.Size, Altitude: p.Altitude, Recon: p.Recon, Away: p.Away})
 	}
 	return out, nil
+}
+
+// SetRiderCamp sends a rider to a training camp (kind "altitude" or
+// "recon") before an event, or calls it off.
+func (a *App) SetRiderCamp(id, riderID, eventID int64, kind string, on bool) error {
+	a.seasonMu.Lock()
+	defer a.seasonMu.Unlock()
+	s, err := a.loadSeason(id)
+	if err != nil {
+		return err
+	}
+	return season.SetCamp(a.db, s, riderID, eventID, kind, on)
 }
 
 // SetRiderPlan sets which races to come a rider rides and peaks for (no

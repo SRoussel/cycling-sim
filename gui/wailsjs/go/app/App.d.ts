@@ -90,6 +90,8 @@ export function SetInteractivePaused(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetInteractiveSpeed(arg1:string,arg2:number):Promise<void>;
 
+export function SetRiderCamp(arg1:number,arg2:number,arg3:number,arg4:string,arg5:boolean):Promise<void>;
+
 export function SetRiderCommand(arg1:string,arg2:number,arg3:string,arg4:string):Promise<void>;
 
 export function SetRiderEffort(arg1:string,arg2:number,arg3:number):Promise<void>;

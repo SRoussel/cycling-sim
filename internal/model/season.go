@@ -25,6 +25,8 @@ type Season struct {
 	MarketYear int
 	// WishesYear: the year whose riders' wishes have been drawn.
 	WishesYear int
+	// CampsYear: the year AI teams' training camps have been planned for.
+	CampsYear int
 }
 
 // Wish kinds: what one of the player's riders asks for.
@@ -196,4 +198,23 @@ type NewsItem struct {
 	Date     time.Time
 	Text     string
 	Mine     bool // about the player's team
+}
+
+// Camp kinds.
+const (
+	CampAltitude = "altitude" // three weeks at altitude: stronger for a few weeks after
+	CampRecon    = "recon"    // a few days riding a race's roads before it
+)
+
+// Camp is a rider's training camp before an event (EventID): away from
+// Start to End (inclusive), racing nothing in between.
+type Camp struct {
+	ID       int64
+	SeasonID int64
+	Year     int
+	RiderID  int64
+	EventID  int64
+	Kind     string
+	Start    time.Time
+	End      time.Time
 }

@@ -637,3 +637,98 @@ func TestInjuries(t *testing.T) {
 		t.Errorf("threshold back %d, two months later %d", back.FTPWatts, later.FTPWatts)
 	}
 }
+
+// Training camps: an altitude camp lifts a rider at its race and keeps him
+// out of races while he's away; AI teams send Grand Tour leaders; a recon
+// improves his descending there.
+func TestCamps(t *testing.T) {
+	db := seededDB(t)
+	team := someTeam(t, db)
+	s, _ := New(db, team, "")
+	events, _ := db.ListSeasonEvents(s.ID, s.Year)
+	var gt model.SeasonEvent
+	for _, e := range events {
+		if e.Category == model.CategoryGrandTour && e.Start.After(s.Date.AddDate(0, 2, 0)) {
+			gt = e
+			break
+		}
+	}
+	if gt.ID == 0 {
+		t.Skip("no Grand Tour far enough ahead")
+	}
+	srs, _ := db.ListSeasonRiders(s.ID)
+	var me model.SeasonRider
+	for _, sr := range srs {
+		if sr.Team == team {
+			me = sr
+			break
+		}
+	}
+	// Free him from anything around the Grand Tour, then plan it.
+	_, plan, err := RiderPlan(db, s, me.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keep []int64
+	for _, p := range plan {
+		if p.Planned && p.Event.End.Before(gt.Start.AddDate(0, 0, -45)) {
+			keep = append(keep, p.Event.ID)
+		}
+	}
+	if err := SetRiderPlan(db, s, me.ID, append(keep, gt.ID), nil); err != nil {
+		t.Fatal(err)
+	}
+	formAt := func() float64 {
+		_, plan, _ := RiderPlan(db, s, me.ID)
+		for _, p := range plan {
+			if p.Event.ID == gt.ID {
+				return p.FormPct
+			}
+		}
+		return 0
+	}
+	before := formAt()
+	if err := SetCamp(db, s, me.ID, gt.ID, model.CampAltitude, true); err != nil {
+		t.Fatal(err)
+	}
+	after := formAt()
+	if after < before*1.01 {
+		t.Errorf("form at %s %.1f%% -> %.1f%% after an altitude camp", gt.Name, before, after)
+	}
+	// A race during the camp can't take him.
+	camps, _ := db.ListCamps(s.ID, s.Year)
+	var mine model.Camp
+	for _, c := range camps {
+		if c.RiderID == me.ID {
+			mine = c
+		}
+	}
+	for _, e := range events {
+		if !e.End.Before(mine.Start) && !e.Start.After(mine.End) {
+			if err := SetRiderPlan(db, s, me.ID, []int64{gt.ID, e.ID}, nil); err == nil {
+				t.Errorf("planned %s during his camp", e.Name)
+			}
+			break
+		}
+	}
+	// AI teams' Grand Tour leaders go to altitude.
+	if err := EnsureCamps(db, s); err != nil {
+		t.Fatal(err)
+	}
+	camps, _ = db.ListCamps(s.ID, s.Year)
+	ai := 0
+	for _, c := range camps {
+		if c.RiderID != me.ID && c.EventID == gt.ID {
+			ai++
+		}
+	}
+	if ai == 0 {
+		t.Errorf("no AI team sent its leader to altitude before %s", gt.Name)
+	}
+	// A recon: better descending in that race.
+	r := withRecon(me.Rider, []model.Camp{{Kind: model.CampRecon, EventID: gt.ID}}, gt.ID)
+	if r.DescendingAbility <= me.DescendingAbility && me.DescendingAbility < 99 {
+		t.Errorf("descending %d -> %d after a recon", me.DescendingAbility, r.DescendingAbility)
+	}
+	t.Logf("%s: form at %s %.1f%% -> %.1f%%; %d AI leaders at altitude", me.Name, gt.Name, before, after, ai)
+}

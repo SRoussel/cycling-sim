@@ -48,6 +48,12 @@ func Squad(db *database.DB, s *model.Season, eventID int64) ([]SquadOption, erro
 	}
 	fit := fits(profiles, activeRiders(srs))
 	days := e.Start.Sub(s.Date).Hours() / 24
+	allCamps, err := db.ListCamps(s.ID, s.Year)
+	if err != nil {
+		return nil, err
+	}
+	camps := campsBy(allCamps)
+	mid := e.Start.AddDate(0, 0, (e.Days()-1)/2)
 	var out []SquadOption
 	for _, sr := range srs {
 		if sr.Team != s.Team || sr.Retired {
@@ -56,13 +62,16 @@ func Squad(db *database.DB, s *model.Season, eventID int64) ([]SquadOption, erro
 		load := loadAt(sr, days)
 		o := SquadOption{
 			SeasonRider: sr, Fit: fit[sr.ID], Load: load, LoadPct: 100 * LoadFactor(load) * (1 - DetrainAt(sr, e.Start)),
-			FormPct: 100 * simulation.SeasonForm(&sr.Rider, e.Start), Planned: planned[sr.ID], Available: true,
+			FormPct: 100 * simulation.SeasonForm(&sr.Rider, e.Start) * AltitudeFactor(camps[sr.ID], mid), Planned: planned[sr.ID], Available: true,
 		}
 		switch {
 		case Unavailable(sr, e.Start):
 			o.Available, o.Why = false, fmt.Sprintf("%s, out until %s", sr.Injury, sr.InjuredUntil.Format("2 Jan"))
 		case busy[sr.ID]:
 			o.Available, o.Why = false, "racing elsewhere"
+		case awayAt(camps[sr.ID], e.Start, e.End) != nil:
+			c := awayAt(camps[sr.ID], e.Start, e.End)
+			o.Available, o.Why = false, fmt.Sprintf("at %s until %s", campName(c.Kind), c.End.Format("2 Jan"))
 		}
 		out = append(out, o)
 	}

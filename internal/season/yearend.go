@@ -399,6 +399,9 @@ func StartYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	if err := setObjectives(db, s); err != nil {
 		return nil, err
 	}
+	if err := EnsureCamps(db, s); err != nil {
+		return nil, err
+	}
 	if err := EnsureWishes(db, s); err != nil {
 		return nil, err
 	}

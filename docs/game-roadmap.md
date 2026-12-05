@@ -3,8 +3,8 @@
 What makes the season mode more fun, ranked by fun × how well it fits what's built ÷ cost (agreed with the user 2026-12-05). Model realism work runs alongside (open problems in CLAUDE.md; next: whether GC spread comes from the ratings' spread).
 
 1. [x] **Injuries and illness.** Crashes in season races (incidents on, as in validation) can injure: out for days to months, back below his best; illness now and then. Every team's riders, so fields change; promises excused; morale.
-2. [ ] **Sharper live races.** A commentary line for key moments (attacks, gaps, a rival cracking, the catch, a promised leader dropped), a gap chart, "skip to the next moment".
-3. [ ] **Training camps.** Altitude camps and recons before targets, shaping the form peak the player already sets.
+2. [ ] **Sharper live races.** (Deferred by the user, 2026-12-05: training camps first. The live screen already has a race feed, team radio, "Next decision" and "Stop for"; ask what's missing before building.) A commentary line for key moments (attacks, gaps, a rival cracking, the catch, a promised leader dropped), a gap chart, "skip to the next moment".
+3. [x] **Training camps.** Altitude camps and recons before targets, shaping the form peak the player already sets.
 4. [ ] **Developing young riders.** Plan a prospect's races and chances to lead; growth from racing at the right level.
 5. [ ] **Worlds and national championships.** National teams call riders up; the rainbow and national jerseys worn for a year.
 6. [ ] **Equipment choices.** Tyres for cobbles and gravel, a TT bike or a light bike: through Crr and CdA in the physics (season and live races only, not validation).

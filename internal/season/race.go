@@ -67,6 +67,18 @@ func raceRider(sr model.SeasonRider, days float64, start time.Time) model.Rider 
 	return r
 }
 
+// atEvent is the rider as he starts event e: raceRider, plus what his
+// training camps gave him (altitude at the race's middle, a recon of it).
+func atEvent(sr model.SeasonRider, days float64, e *model.SeasonEvent, camps []model.Camp) model.Rider {
+	r := raceRider(sr, days, e.Start)
+	if len(camps) == 0 {
+		return r
+	}
+	mid := e.Start.AddDate(0, 0, (e.Days()-1)/2)
+	r.FTPWatts = int(math.Round(float64(r.FTPWatts) * AltitudeFactor(camps, mid)))
+	return withRecon(r, camps, e.ID)
+}
+
 // Prepared is an event ready to race: the start list (season riders as they
 // start), and the one-day config or stage-race plan.
 type Prepared struct {
@@ -114,6 +126,14 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 		return nil, err
 	}
 	planned := idSet(entries[e.ID])
+	if err := EnsureCamps(db, s); err != nil {
+		return nil, err
+	}
+	allCamps, err := db.ListCamps(s.ID, s.Year)
+	if err != nil {
+		return nil, err
+	}
+	camps := campsBy(allCamps)
 	picked := idSet(picks)
 	days := e.Start.Sub(s.Date).Hours() / 24
 	var field, mine, spare []model.Rider
@@ -123,13 +143,13 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 		if sr.Retired || sr.Team == "" || busy[sr.ID] {
 			continue
 		}
-		if Unavailable(sr, e.Start) {
+		if Unavailable(sr, e.Start) || awayAt(camps[sr.ID], e.Start, e.End) != nil {
 			if sr.Team != s.Team && planned[sr.ID] {
 				short[sr.Team]++
 			}
 			continue
 		}
-		r := raceRider(sr, days, e.Start)
+		r := atEvent(sr, days, e, camps[sr.ID])
 		switch {
 		case sr.Team != s.Team:
 			if planned[sr.ID] {

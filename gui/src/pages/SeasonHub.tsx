@@ -858,6 +858,19 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
     save(planned, peaks.includes(id) ? peaks.filter((x) => x !== id) : [...peaks, id])
   }
   const days = plan.events.filter((e) => e.planned).reduce((a, e) => a + e.event.days, 0)
+  const toggleCamp = async (eventId: number, kind: 'altitude' | 'recon', on: boolean) => {
+    setSaving(true)
+    setError('')
+    try {
+      await App.SetRiderCamp(seasonId, riderId, eventId, kind, on)
+      await load()
+    } catch (e) {
+      const msg = String(e)
+      setError(msg.charAt(0).toUpperCase() + msg.slice(1) + '.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <section className="card rider-plan">
@@ -870,6 +883,10 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
         {peaks.length ? `peaks for ${peaks.length} of ${plan.maxPeaks}` : 'peaks as a ' + plan.specialty.toLowerCase() + ' does (pick up to ' + plan.maxPeaks + ' targets to change it)'}.
         Form is his threshold on the day against his peak: about two weeks either side of a target he's close to his best, far from all of them about 4% down.
       </p>
+      <p className="muted small">
+        Training camps before a race: three weeks at altitude, timed so he's about 1.5% stronger at the race and for a couple of weeks around it (up to 3 a year);
+        or a recon of its roads a few days before, so he descends and handles its cobbles and gravel better there. He races nothing while he's away.
+      </p>
       {error && <div className="reply no">{error}</div>}
       <div className="roster-wrap">
         <table className="roster plan">
@@ -881,6 +898,8 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
               <th title="He rides it">Rides</th>
               <th title="He peaks for it">Peak</th>
               <th className="num" title="Riders the team has planned for it, of the squad size">Squad</th>
+              <th title="Three weeks at altitude before it: stronger at the race">Altitude</th>
+              <th title="A few days riding its roads before it: better on its descents and rough roads">Recon</th>
             </tr>
           </thead>
           <tbody>
@@ -891,9 +910,17 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
                   <td>{p.event.name} <CategoryBadge category={p.event.category} /></td>
                   <td className="muted">{eventDates(p.event)}</td>
                   <td className={`num${p.formPct < 98 ? ' warn' : ''}`}>{p.formPct.toFixed(0)}%</td>
-                  <td><input type="checkbox" checked={p.planned} disabled={saving} title={full ? 'The squad is full: take someone out first' : ''} onChange={() => toggleRide(p.event.id)} /></td>
+                  <td>
+                    {p.away && !p.planned ? (
+                      <span className="muted small" title="He's away at a camp then">at {p.away.replace(/^an? /, '')}</span>
+                    ) : (
+                      <input type="checkbox" checked={p.planned} disabled={saving} title={full ? 'The squad is full: take someone out first' : ''} onChange={() => toggleRide(p.event.id)} />
+                    )}
+                  </td>
                   <td><input type="checkbox" checked={p.peak} disabled={saving} onChange={() => togglePeak(p.event.id)} /></td>
                   <td className={`num${full ? ' muted' : ''}`}>{p.squad}/{p.size}</td>
+                  <td><input type="checkbox" checked={p.altitude} disabled={saving} onChange={() => toggleCamp(p.event.id, 'altitude', !p.altitude)} /></td>
+                  <td><input type="checkbox" checked={p.recon} disabled={saving} onChange={() => toggleCamp(p.event.id, 'recon', !p.recon)} /></td>
                 </tr>
               )
             })}

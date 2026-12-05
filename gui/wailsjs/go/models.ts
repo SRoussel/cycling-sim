@@ -509,6 +509,9 @@ export namespace app {
 	    formPct: number;
 	    squad: number;
 	    size: number;
+	    altitude: boolean;
+	    recon: boolean;
+	    away: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PlanEventInfo(source);
@@ -522,6 +525,9 @@ export namespace app {
 	        this.formPct = source["formPct"];
 	        this.squad = source["squad"];
 	        this.size = source["size"];
+	        this.altitude = source["altitude"];
+	        this.recon = source["recon"];
+	        this.away = source["away"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

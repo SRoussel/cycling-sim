@@ -23,6 +23,46 @@ type Season struct {
 	// MarketYear: the year whose transfer market has opened (from 1 August
 	// AI teams make offers for riders whose contracts end).
 	MarketYear int
+	// WishesYear: the year whose riders' wishes have been drawn.
+	WishesYear int
+}
+
+// Wish kinds: what one of the player's riders asks for.
+const (
+	WishLead    = "lead"    // to lead the team at an event
+	WishRide    = "ride"    // to ride an event (his home race)
+	WishRivalry = "rivalry" // two riders want to lead at the same event
+	WishRaise   = "raise"   // a pay rise after a breakthrough
+)
+
+// Wish states: open (awaiting the player's answer), promised or refused,
+// then settled when the event is over: kept, broken or excused (he
+// crashed out); a raise is settled when answered (granted or refused).
+const (
+	WishOpen     = "open"
+	WishPromised = "promised"
+	WishRefused  = "refused"
+	WishKept     = "kept"
+	WishBroken   = "broken"
+	WishExcused  = "excused"
+	WishIgnored  = "ignored"
+	WishGranted  = "granted"
+)
+
+// Wish is one of the player's riders asking for something. For a rivalry,
+// RiderID and OtherID both want to lead at the event; once the player
+// promises one, RiderID is the one promised.
+type Wish struct {
+	ID       int64
+	SeasonID int64
+	Year     int
+	RiderID  int64
+	OtherID  int64
+	Kind     string
+	EventID  int64
+	Amount   int // a raise: the salary he asks (thousand euro/year)
+	Status   string
+	Made     time.Time
 }
 
 // Offer is a team's open contract offer to a rider whose contract ends

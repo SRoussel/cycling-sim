@@ -9,6 +9,7 @@ import (
 	"cycling_sim/internal/database"
 	"cycling_sim/internal/model"
 	"cycling_sim/internal/seed"
+	"cycling_sim/internal/service"
 )
 
 func seededDB(t *testing.T) *database.DB {
@@ -500,6 +501,87 @@ func TestMarket(t *testing.T) {
 		}
 		if !ok {
 			t.Errorf("%s decided for %q, suitors %+v", sr.Name, sr.NextTeam, courted[b.ID])
+		}
+	}
+}
+
+// Riders' wishes: drawn for the player's riders and upcoming events; a
+// promise lifts a rider, keeping it lifts him more, breaking it costs more.
+func TestWishes(t *testing.T) {
+	db := seededDB(t)
+	// The team with the most stars, so leads and rivalries come up.
+	riders, _ := db.ListRiders()
+	values := Values(db, riders)
+	stars := map[string]int{}
+	for _, r := range riders {
+		if values[r.ID] >= leaderValue {
+			stars[r.Team]++
+		}
+	}
+	team := ""
+	for tm, n := range stars {
+		if n > stars[team] || n == stars[team] && tm < team {
+			team = tm
+		}
+	}
+	s, _ := New(db, team, "")
+	if err := EnsureWishes(db, s); err != nil {
+		t.Fatal(err)
+	}
+	ws, _ := db.ListWishes(s.ID, s.Year)
+	srs, _ := db.ListSeasonRiders(s.ID)
+	at := map[int64]model.SeasonRider{}
+	for _, sr := range srs {
+		at[sr.ID] = sr
+	}
+	var lead *model.Wish
+	for i, w := range ws {
+		if at[w.RiderID].Team != team || w.OtherID != 0 && (at[w.OtherID].Team != team || w.OtherID == w.RiderID) {
+			t.Fatalf("wish %+v isn't about two of %s's riders", w, team)
+		}
+		if lead == nil && (w.Kind == model.WishLead || w.Kind == model.WishRivalry) {
+			lead = &ws[i]
+		}
+	}
+	if lead == nil {
+		t.Fatalf("no lead wish for %s (%d stars): %+v", team, stars[team], ws)
+	}
+	before := at[lead.RiderID].Morale
+	if _, err := RespondWish(db, s, lead.ID, "promise"); err != nil {
+		t.Fatal(err)
+	}
+	srs, _ = db.ListSeasonRiders(s.ID)
+	var r model.SeasonRider
+	for _, sr := range srs {
+		if sr.ID == lead.RiderID {
+			r = sr
+		}
+	}
+	if r.Morale <= before {
+		t.Errorf("a promise didn't lift %s (%.0f -> %.0f)", r.Name, before, r.Morale)
+	}
+	// He rides and finishes as the team's best: kept.
+	e, _ := Event(db, s, lead.EventID)
+	kind := model.ResultRace
+	p := &Prepared{Season: s, Event: e, Riders: []model.Rider{r.Rider}}
+	if e.Kind == model.EventStageRace {
+		kind = model.ResultGC
+		p.Stages = &service.StageRacePlan{}
+	}
+	results := []model.SeasonResult{{RiderID: r.ID, Team: team, Kind: kind, Position: 3}}
+	m := r.Morale
+	if _, err := settleWishes(db, p, srs, results); err != nil {
+		t.Fatal(err)
+	}
+	for _, sr := range srs {
+		if sr.ID == r.ID && sr.Morale < m+moraleLeadKept-0.01 {
+			t.Errorf("kept promise: morale %.0f -> %.0f", m, sr.Morale)
+		}
+	}
+	ws, _ = db.ListWishes(s.ID, s.Year)
+	for _, w := range ws {
+		if w.ID == lead.ID && w.Status != model.WishKept {
+			t.Errorf("status %s, want kept", w.Status)
 		}
 	}
 }

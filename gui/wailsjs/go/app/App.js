@@ -62,6 +62,10 @@ export function GetSeasonEventResults(arg1, arg2) {
   return window['go']['app']['App']['GetSeasonEventResults'](arg1, arg2);
 }
 
+export function GetSeasonHistory(arg1) {
+  return window['go']['app']['App']['GetSeasonHistory'](arg1);
+}
+
 export function GetSeasonHub(arg1) {
   return window['go']['app']['App']['GetSeasonHub'](arg1);
 }
@@ -136,6 +140,10 @@ export function PreviewStageRaceStartList(arg1) {
 
 export function ResolveMoment(arg1, arg2, arg3) {
   return window['go']['app']['App']['ResolveMoment'](arg1, arg2, arg3);
+}
+
+export function RespondWish(arg1, arg2, arg3) {
+  return window['go']['app']['App']['RespondWish'](arg1, arg2, arg3);
 }
 
 export function RunSimulation(arg1, arg2) {

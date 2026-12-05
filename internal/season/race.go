@@ -341,6 +341,10 @@ func finish(db *database.DB, p *Prepared, results []model.SeasonResult) error {
 		}
 	}
 	applyMorale(srs, p, results)
+	wishNews, err := settleWishes(db, p, srs, results)
+	if err != nil {
+		return err
+	}
 	if err := db.SaveSeasonRiders(p.Season.ID, srs); err != nil {
 		return err
 	}
@@ -348,7 +352,7 @@ func finish(db *database.DB, p *Prepared, results []model.SeasonResult) error {
 	for _, sr := range srs {
 		names[sr.ID] = sr.Name
 	}
-	if err := db.AddNews(raceNews(p, results, names, end)); err != nil {
+	if err := db.AddNews(append(raceNews(p, results, names, end), wishNews...)); err != nil {
 		return err
 	}
 	p.Event.Done = true

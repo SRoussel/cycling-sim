@@ -34,6 +34,8 @@ export function GetRiders():Promise<Array<app.RiderInfo>>;
 
 export function GetSeasonEventResults(arg1:number,arg2:number):Promise<Array<app.SeasonResultRow>>;
 
+export function GetSeasonHistory(arg1:number):Promise<app.HistoryInfo>;
+
 export function GetSeasonHub(arg1:number):Promise<app.SeasonHub>;
 
 export function GetSeasonMarket(arg1:number):Promise<Array<app.SeasonRiderInfo>>;
@@ -71,6 +73,8 @@ export function PreviewRaceStartList(arg1:number):Promise<Array<app.RiderInfo>>;
 export function PreviewStageRaceStartList(arg1:number):Promise<Array<app.RiderInfo>>;
 
 export function ResolveMoment(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function RespondWish(arg1:number,arg2:number,arg3:string):Promise<string>;
 
 export function RunSimulation(arg1:number,arg2:boolean):Promise<app.RaceResults>;
 

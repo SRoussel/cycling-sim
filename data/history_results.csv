@@ -5,6 +5,8 @@
 # summaries (approximate); Tour Auvergne-Rhone-Alpes rows are the Criterium du Dauphine,
 # its former name. Week-long races 2016-2021 not collected; 2026 editions are in
 # reference_2026.csv. Races not held (2020) are left out.
+# Winner: surname (an initial where two riders share it); stage-race winners added Dec 2026 from
+# Wikipedia's winners lists (week-long 2021-2025 partly from page summaries).
 Kind,Race,Year,Winner,Gap2,Within5,Gap10
 oneday,"Tour of Flanders",2016,"Sagan",25,1,49
 oneday,"Tour of Flanders",2017,"Gilbert",29,1,53
@@ -123,62 +125,62 @@ oneday,"Il Lombardia",2023,"Pogacar",52,1,86
 oneday,"Il Lombardia",2024,"Pogacar",196,1,298
 oneday,"Il Lombardia",2025,"Pogacar",108,1,270
 oneday,"Il Lombardia",2026,"Seixas",48,1,80
-gc,"Tour de France",2016,,245,,431
-gc,"Tour de France",2017,,54,,565
-gc,"Tour de France",2018,,111,,858
-gc,"Tour de France",2019,,71,,452
-gc,"Tour de France",2020,,59,,843
-gc,"Tour de France",2021,,320,,1114
-gc,"Tour de France",2022,,163,,2159
-gc,"Tour de France",2023,,449,,1590
-gc,"Tour de France",2024,,377,,1743
-gc,"Tour de France",2025,,264,,1962
-gc,"Giro d'Italia",2016,,52,,980
-gc,"Giro d'Italia",2017,,31,,957
-gc,"Giro d'Italia",2018,,46,,916
-gc,"Giro d'Italia",2019,,65,,734
-gc,"Giro d'Italia",2020,,39,,665
-gc,"Giro d'Italia",2021,,89,,1115
-gc,"Giro d'Italia",2022,,78,,1120
-gc,"Giro d'Italia",2023,,14,,548
-gc,"Giro d'Italia",2024,,596,,1271
-gc,"Giro d'Italia",2025,,236,,867
-gc,"Vuelta a Espana",2016,,83,,847
-gc,"Vuelta a Espana",2017,,135,,950
-gc,"Vuelta a Espana",2018,,106,,671
-gc,"Vuelta a Espana",2019,,153,,1354
-gc,"Vuelta a Espana",2020,,24,,574
-gc,"Vuelta a Espana",2021,,282,,1342
-gc,"Vuelta a Espana",2022,,122,,721
-gc,"Vuelta a Espana",2023,,17,,698
-gc,"Vuelta a Espana",2024,,156,,679
-gc,"Vuelta a Espana",2025,,76,,736
-gc,"Paris-Nice",2022,,29,,392
-gc,"Paris-Nice",2023,,53,,296
-gc,"Paris-Nice",2024,,30,,333
-gc,"Paris-Nice",2025,,75,,326
-gc,"Tirreno-Adriatico",2022,,112,,243
-gc,"Tirreno-Adriatico",2023,,18,,71
-gc,"Tirreno-Adriatico",2024,,84,,264
-gc,"Tirreno-Adriatico",2025,,35,,98
-gc,"Volta a Catalunya",2022,,16,,115
-gc,"Volta a Catalunya",2023,,6,,233
-gc,"Volta a Catalunya",2024,,221,,447
-gc,"Volta a Catalunya",2025,,28,,119
-gc,"Tour of the Basque Country",2022,,11,,303
-gc,"Tour of the Basque Country",2023,,72,,110
-gc,"Tour of the Basque Country",2024,,42,,187
-gc,"Tour of the Basque Country",2025,,112,,235
-gc,"Tour de Romandie",2022,,50,,133
-gc,"Tour de Romandie",2023,,19,,127
-gc,"Tour de Romandie",2024,,7,,83
-gc,"Tour de Romandie",2025,,26,,178
-gc,"Tour Auvergne-Rhone-Alpes",2022,,40,,231
-gc,"Tour Auvergne-Rhone-Alpes",2023,,143,,337
-gc,"Tour Auvergne-Rhone-Alpes",2024,,8,,253
-gc,"Tour Auvergne-Rhone-Alpes",2025,,59,,601
-gc,"Tour de Suisse",2021,,17,,333
-gc,"Tour de Suisse",2022,,72,,225
-gc,"Tour de Suisse",2023,,9,,297
-gc,"Tour de Suisse",2024,,22,,395
-gc,"Tour de Suisse",2025,,67,,510
+gc,"Tour de France",2016,"Froome",245,,431
+gc,"Tour de France",2017,"Froome",54,,565
+gc,"Tour de France",2018,"Thomas",111,,858
+gc,"Tour de France",2019,"Bernal",71,,452
+gc,"Tour de France",2020,"Pogacar",59,,843
+gc,"Tour de France",2021,"Pogacar",320,,1114
+gc,"Tour de France",2022,"Vingegaard",163,,2159
+gc,"Tour de France",2023,"Vingegaard",449,,1590
+gc,"Tour de France",2024,"Pogacar",377,,1743
+gc,"Tour de France",2025,"Pogacar",264,,1962
+gc,"Giro d'Italia",2016,"Nibali",52,,980
+gc,"Giro d'Italia",2017,"Dumoulin",31,,957
+gc,"Giro d'Italia",2018,"Froome",46,,916
+gc,"Giro d'Italia",2019,"Carapaz",65,,734
+gc,"Giro d'Italia",2020,"Geoghegan Hart",39,,665
+gc,"Giro d'Italia",2021,"Bernal",89,,1115
+gc,"Giro d'Italia",2022,"Hindley",78,,1120
+gc,"Giro d'Italia",2023,"Roglic",14,,548
+gc,"Giro d'Italia",2024,"Pogacar",596,,1271
+gc,"Giro d'Italia",2025,"S. Yates",236,,867
+gc,"Vuelta a Espana",2016,"Quintana",83,,847
+gc,"Vuelta a Espana",2017,"Froome",135,,950
+gc,"Vuelta a Espana",2018,"S. Yates",106,,671
+gc,"Vuelta a Espana",2019,"Roglic",153,,1354
+gc,"Vuelta a Espana",2020,"Roglic",24,,574
+gc,"Vuelta a Espana",2021,"Roglic",282,,1342
+gc,"Vuelta a Espana",2022,"Evenepoel",122,,721
+gc,"Vuelta a Espana",2023,"Kuss",17,,698
+gc,"Vuelta a Espana",2024,"Roglic",156,,679
+gc,"Vuelta a Espana",2025,"Vingegaard",76,,736
+gc,"Paris-Nice",2022,"Roglic",29,,392
+gc,"Paris-Nice",2023,"Pogacar",53,,296
+gc,"Paris-Nice",2024,"Jorgenson",30,,333
+gc,"Paris-Nice",2025,"Jorgenson",75,,326
+gc,"Tirreno-Adriatico",2022,"Pogacar",112,,243
+gc,"Tirreno-Adriatico",2023,"Roglic",18,,71
+gc,"Tirreno-Adriatico",2024,"Vingegaard",84,,264
+gc,"Tirreno-Adriatico",2025,"Ayuso",35,,98
+gc,"Volta a Catalunya",2022,"Higuita",16,,115
+gc,"Volta a Catalunya",2023,"Roglic",6,,233
+gc,"Volta a Catalunya",2024,"Pogacar",221,,447
+gc,"Volta a Catalunya",2025,"Roglic",28,,119
+gc,"Tour of the Basque Country",2022,"D. Martinez",11,,303
+gc,"Tour of the Basque Country",2023,"Vingegaard",72,,110
+gc,"Tour of the Basque Country",2024,"Ayuso",42,,187
+gc,"Tour of the Basque Country",2025,"Almeida",112,,235
+gc,"Tour de Romandie",2022,"Vlasov",50,,133
+gc,"Tour de Romandie",2023,"A. Yates",19,,127
+gc,"Tour de Romandie",2024,"C. Rodriguez",7,,83
+gc,"Tour de Romandie",2025,"Almeida",26,,178
+gc,"Tour Auvergne-Rhone-Alpes",2022,"Roglic",40,,231
+gc,"Tour Auvergne-Rhone-Alpes",2023,"Vingegaard",143,,337
+gc,"Tour Auvergne-Rhone-Alpes",2024,"Roglic",8,,253
+gc,"Tour Auvergne-Rhone-Alpes",2025,"Pogacar",59,,601
+gc,"Tour de Suisse",2021,"Carapaz",17,,333
+gc,"Tour de Suisse",2022,"Thomas",72,,225
+gc,"Tour de Suisse",2023,"Skjelmose",9,,297
+gc,"Tour de Suisse",2024,"A. Yates",22,,395
+gc,"Tour de Suisse",2025,"Almeida",67,,510

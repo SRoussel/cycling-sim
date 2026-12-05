@@ -367,3 +367,32 @@
     margin-left: 0;
   }
 }
+
+.rp-palmares {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 0.85rem;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.rp-palmares li {
+  display: grid;
+  grid-template-columns: 48px 110px 1fr;
+}
+
+.rp-palmares li.major {
+  font-weight: 600;
+}
+
+.rp-palmares li.real {
+  color: var(--color-text-muted);
+}
+
+.rp-pal-year {
+  font-family: var(--font-numeric);
+  color: var(--color-text-muted);
+}

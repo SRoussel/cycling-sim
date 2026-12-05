@@ -1,5 +1,27 @@
 export namespace app {
 	
+	export class AwardInfo {
+	    title: string;
+	    name: string;
+	    team: string;
+	    riderId: number;
+	    detail: string;
+	    mine: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AwardInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.name = source["name"];
+	        this.team = source["team"];
+	        this.riderId = source["riderId"];
+	        this.detail = source["detail"];
+	        this.mine = source["mine"];
+	    }
+	}
 	export class CourseInfo {
 	    id: number;
 	    name: string;
@@ -50,6 +72,32 @@ export namespace app {
 	        this.pctW = source["pctW"];
 	    }
 	}
+	export class FameInfo {
+	    riderId: number;
+	    name: string;
+	    team: string;
+	    grandTours: number;
+	    monuments: number;
+	    otherWins: number;
+	    stageWins: number;
+	    real: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new FameInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.riderId = source["riderId"];
+	        this.name = source["name"];
+	        this.team = source["team"];
+	        this.grandTours = source["grandTours"];
+	        this.monuments = source["monuments"];
+	        this.otherWins = source["otherWins"];
+	        this.stageWins = source["stageWins"];
+	        this.real = source["real"];
+	    }
+	}
 	export class GCStanding {
 	    position: number;
 	    riderName: string;
@@ -70,6 +118,164 @@ export namespace app {
 	        this.gap = source["gap"];
 	    }
 	}
+	export class YearInfo {
+	    year: number;
+	    teamRank: number;
+	    teams: number;
+	    points: number;
+	    wins: number;
+	    bestResult: string;
+	    done: boolean;
+	    awards: AwardInfo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new YearInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.year = source["year"];
+	        this.teamRank = source["teamRank"];
+	        this.teams = source["teams"];
+	        this.points = source["points"];
+	        this.wins = source["wins"];
+	        this.bestResult = source["bestResult"];
+	        this.done = source["done"];
+	        this.awards = this.convertValues(source["awards"], AwardInfo);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RecordInfo {
+	    title: string;
+	    holder: string;
+	    riderId: number;
+	    value: number;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RecordInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.holder = source["holder"];
+	        this.riderId = source["riderId"];
+	        this.value = source["value"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class HonourInfo {
+	    year: number;
+	    riderId: number;
+	    name: string;
+	    team: string;
+	    real: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new HonourInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.year = source["year"];
+	        this.riderId = source["riderId"];
+	        this.name = source["name"];
+	        this.team = source["team"];
+	        this.real = source["real"];
+	    }
+	}
+	export class HonourRollInfo {
+	    event: string;
+	    category: string;
+	    winners: HonourInfo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new HonourRollInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.event = source["event"];
+	        this.category = source["category"];
+	        this.winners = this.convertValues(source["winners"], HonourInfo);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class HistoryInfo {
+	    startYear: number;
+	    rolls: HonourRollInfo[];
+	    fame: FameInfo[];
+	    records: RecordInfo[];
+	    years: YearInfo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startYear = source["startYear"];
+	        this.rolls = this.convertValues(source["rolls"], HonourRollInfo);
+	        this.fame = this.convertValues(source["fame"], FameInfo);
+	        this.records = this.convertValues(source["records"], RecordInfo);
+	        this.years = this.convertValues(source["years"], YearInfo);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
 	export class RiderInfo {
 	    id: number;
 	    name: string;
@@ -240,6 +446,26 @@ export namespace app {
 	        this.ok = source["ok"];
 	        this.pending = source["pending"];
 	        this.message = source["message"];
+	    }
+	}
+	export class PalmaresInfo {
+	    year: number;
+	    event: string;
+	    what: string;
+	    real: boolean;
+	    major: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PalmaresInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.year = source["year"];
+	        this.event = source["event"];
+	        this.what = source["what"];
+	        this.real = source["real"];
+	        this.major = source["major"];
 	    }
 	}
 	export class SeasonEventInfo {
@@ -479,6 +705,7 @@ export namespace app {
 		}
 	}
 	
+	
 	export class RiderPlanInfo {
 	    riderId: number;
 	    name: string;
@@ -528,6 +755,7 @@ export namespace app {
 	    curve: CurvePoint[];
 	    physical: ProfileStat[];
 	    ratings: ProfileStat[];
+	    palmares: PalmaresInfo[];
 	
 	    static createFrom(source: any = {}) {
 	        return new RiderProfile(source);
@@ -545,6 +773,7 @@ export namespace app {
 	        this.curve = this.convertValues(source["curve"], CurvePoint);
 	        this.physical = this.convertValues(source["physical"], ProfileStat);
 	        this.ratings = this.convertValues(source["ratings"], ProfileStat);
+	        this.palmares = this.convertValues(source["palmares"], PalmaresInfo);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -590,6 +819,42 @@ export namespace app {
 	        this.mine = source["mine"];
 	    }
 	}
+	export class WishInfo {
+	    id: number;
+	    kind: string;
+	    status: string;
+	    riderId: number;
+	    riderName: string;
+	    otherId: number;
+	    otherName: string;
+	    eventId: number;
+	    eventName: string;
+	    eventDate: string;
+	    amount: number;
+	    salary: number;
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WishInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.status = source["status"];
+	        this.riderId = source["riderId"];
+	        this.riderName = source["riderName"];
+	        this.otherId = source["otherId"];
+	        this.otherName = source["otherName"];
+	        this.eventId = source["eventId"];
+	        this.eventName = source["eventName"];
+	        this.eventDate = source["eventDate"];
+	        this.amount = source["amount"];
+	        this.salary = source["salary"];
+	        this.text = source["text"];
+	    }
+	}
 	export class SeasonInfo {
 	    id: number;
 	    name: string;
@@ -622,6 +887,7 @@ export namespace app {
 	    nextCommitted: number;
 	    offersOut: number;
 	    offersOpen: number;
+	    wishes: WishInfo[];
 	    nextRiders: number;
 	    roster: number;
 	    confidence: number;
@@ -646,6 +912,7 @@ export namespace app {
 	        this.nextCommitted = source["nextCommitted"];
 	        this.offersOut = source["offersOut"];
 	        this.offersOpen = source["offersOpen"];
+	        this.wishes = this.convertValues(source["wishes"], WishInfo);
 	        this.nextRiders = source["nextRiders"];
 	        this.roster = source["roster"];
 	        this.confidence = source["confidence"];
@@ -1040,6 +1307,8 @@ export namespace app {
 	        this.details = source["details"];
 	    }
 	}
+	
+	
 	export class YouthStanding {
 	    position: number;
 	    riderName: string;

@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand"
 	"sort"
+	"strings"
 	"time"
 
 	"cycling_sim/internal/database"
@@ -127,6 +128,37 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	// of the year; a season made before that rule does it now).
 	if s.RenewedYear < s.Year {
 		renewAITeams(srs, Values(db, activeRiders(srs)), s, rng)
+	}
+
+	// 1b. The year's awards.
+	if awards, err := Awards(db, s, s.Year); err == nil {
+		for _, a := range awards {
+			who := a.Team
+			if a.Name != "" {
+				who = fmt.Sprintf("%s (%s)", a.Name, a.Team)
+			}
+			say(a.Team == s.Team, "%d awards: %s, %s: %s.", s.Year, strings.ToLower(a.Title[:1])+a.Title[1:], who, a.Detail)
+		}
+	}
+
+	// 2a. Wishes left unanswered: the riders take it as a no.
+	if ws, err := db.ListWishes(s.ID, s.Year); err == nil {
+		var open []model.Wish
+		for _, w := range ws {
+			if w.Status != model.WishOpen {
+				continue
+			}
+			for i := range srs {
+				if srs[i].ID == w.RiderID || srs[i].ID == w.OtherID {
+					bump(&srs[i], -moraleIgnored)
+				}
+			}
+			w.Status = model.WishIgnored
+			open = append(open, w)
+		}
+		if err := db.SaveWishes(open); err != nil {
+			return nil, err
+		}
 	}
 
 	// 2b. The transfer market closes: every courted rider decides (the
@@ -365,6 +397,9 @@ func StartYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		return nil, err
 	}
 	if err := setObjectives(db, s); err != nil {
+		return nil, err
+	}
+	if err := EnsureWishes(db, s); err != nil {
 		return nil, err
 	}
 	news = append(news, model.NewsItem{SeasonID: s.ID, Year: s.Year, Date: date, Mine: true, Text: fmt.Sprintf("The %d season begins.", s.Year)})

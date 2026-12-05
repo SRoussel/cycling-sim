@@ -747,3 +747,162 @@ table.standings td:not(.num):not(.pos) { white-space: normal; }
 .market-offers li.mine {
   color: var(--color-primary);
 }
+
+.wish-list {
+  list-style: none;
+  margin: 8px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.wish {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--color-surface-2);
+  font-size: 0.85rem;
+}
+
+.wish.open {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.wish-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.wish-tag {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  min-width: 82px;
+}
+
+.wish.promised,
+.wish.kept,
+.wish.granted {
+  justify-content: flex-start;
+}
+
+.wish.broken,
+.wish.refused,
+.wish.ignored,
+.wish.excused {
+  justify-content: flex-start;
+  opacity: 0.75;
+}
+
+.wish.kept .wish-tag,
+.wish.granted .wish-tag {
+  color: var(--color-success);
+}
+
+.wish.broken .wish-tag {
+  color: var(--color-warning);
+}
+
+.promises {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 0.82rem;
+}
+
+.promises li {
+  padding: 3px 0;
+}
+
+.promises li.warn {
+  color: var(--color-warning);
+}
+
+.history {
+  display: grid;
+  gap: 16px;
+}
+
+.history-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.awards h3 {
+  margin: 14px 0 6px;
+  font-size: 0.9rem;
+}
+
+.awards ul,
+.records {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.awards li.mine {
+  color: var(--color-primary);
+}
+
+.award-title {
+  display: inline-block;
+  min-width: 170px;
+  color: var(--color-text-muted);
+}
+
+.rolls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.roll h3 {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+}
+
+.roll ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.82rem;
+  display: grid;
+  gap: 2px;
+}
+
+.roll li.real {
+  color: var(--color-text-muted);
+}
+
+.roll li.real .rider-link {
+  color: var(--color-text-muted);
+}
+
+.roll li.mine {
+  color: var(--color-primary);
+}
+
+.roll-year {
+  display: inline-block;
+  width: 42px;
+  font-family: var(--font-numeric);
+  color: var(--color-text-muted);
+}
+
+.records li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-border, rgba(255, 255, 255, 0.06));
+}
+
+.records .award-title {
+  display: block;
+  font-size: 0.75rem;
+}

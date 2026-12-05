@@ -9,7 +9,7 @@ import { formatGap } from '../sim/shared'
 import './Season.css'
 import { teamColor } from '../sim/teamColors'
 
-type Tab = 'overview' | 'calendar' | 'team' | 'standings' | 'contracts' | 'finances'
+type Tab = 'overview' | 'calendar' | 'team' | 'standings' | 'contracts' | 'finances' | 'history'
 
 /** The season of the page (rider panels compare within its field). */
 function useSeasonId(): number {
@@ -108,7 +108,7 @@ function SeasonHub() {
       </header>
 
       <nav className="season-tabs" role="tablist">
-        {(['overview', 'calendar', 'team', 'finances', 'standings', 'contracts'] as Tab[]).map((t) => (
+        {(['overview', 'calendar', 'team', 'finances', 'standings', 'contracts', 'history'] as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
             {t === 'contracts' ? (offseason ? 'Transfer window' : 'Contracts') : t[0].toUpperCase() + t.slice(1)}
           </button>
@@ -121,6 +121,7 @@ function SeasonHub() {
       {tab === 'standings' && <Standings hub={hub} />}
       {tab === 'contracts' && <Contracts hub={hub} reload={reload} />}
       {tab === 'finances' && <Finances hub={hub} openTab={setTab} />}
+      {tab === 'history' && <History hub={hub} />}
     </div>
   )
 }
@@ -195,6 +196,7 @@ function Overview({ hub, reload, openTab, justRaced, onRaced }: {
             </div>
           </section>
         )}
+        {!offseason && hub.wishes.length > 0 && <Wishes hub={hub} reload={reload} />}
         {!offseason && <Objectives hub={hub} />}
         <section className="card">
           <h2>News</h2>
@@ -226,6 +228,104 @@ function Overview({ hub, reload, openTab, justRaced, onRaced }: {
       </aside>
     </div>
     </>
+  )
+}
+
+const WISH_STATUS: Record<string, string> = {
+  promised: 'Promised',
+  refused: 'Refused',
+  kept: 'Kept',
+  broken: 'Broken',
+  excused: 'Excused',
+  ignored: 'Unanswered',
+  granted: 'Granted',
+}
+
+/** Riders' wishes: open ones to answer, promises to keep, and how the
+ * year's went. */
+function Wishes({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<void> }) {
+  const sid = hub.season.id
+  const [msg, setMsg] = useState('')
+  const [showAll, setShowAll] = useState(false)
+  const answer = async (w: app.WishInfo, choice: string) => {
+    setMsg(await App.RespondWish(sid, w.id, choice))
+    await reload()
+  }
+  const open = hub.wishes.filter((w) => w.status === 'open')
+  const promised = hub.wishes.filter((w) => w.status === 'promised')
+  const settled = hub.wishes.filter((w) => w.status !== 'open' && w.status !== 'promised')
+  const when = (w: app.WishInfo) => (w.eventDate ? <span className="muted"> · {w.eventDate}</span> : null)
+  return (
+    <section className="card wishes">
+      <h2>Your riders' wishes</h2>
+      <p className="muted small">A promise lifts a rider now and a lot more when you keep it; a broken promise hurts more than saying no. A lead is kept when he finishes as the team's best placed (on GC in a stage race). Unhappy riders race worse and look elsewhere.</p>
+      {msg && <div className="reply ok">{msg}</div>}
+      {open.length > 0 && (
+        <ul className="wish-list">
+          {open.map((w) => (
+            <li key={w.id} className="wish open">
+              <span>{w.text}{when(w)}</span>
+              <span className="wish-actions">
+                {w.kind === 'rivalry' ? (
+                  <>
+                    <button className="secondary" onClick={() => answer(w, 'promise')}>{w.riderName} leads</button>
+                    <button className="secondary" onClick={() => answer(w, 'promise_other')}>{w.otherName} leads</button>
+                    <button className="link" onClick={() => answer(w, 'refuse')}>Neither</button>
+                  </>
+                ) : (
+                  <>
+                    <button className="secondary" onClick={() => answer(w, 'promise')}>{w.kind === 'raise' ? 'Grant' : 'Promise'}</button>
+                    <button className="link" onClick={() => answer(w, 'refuse')}>Refuse</button>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {promised.length > 0 && (
+        <ul className="wish-list">
+          {promised.map((w) => (
+            <li key={w.id} className="wish promised"><span className="wish-tag">Promised</span><span>{w.text}{when(w)}</span></li>
+          ))}
+        </ul>
+      )}
+      {settled.length > 0 && (
+        <>
+          <button className="link" onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide' : 'Show'} the year's other wishes ({settled.length})</button>
+          {showAll && (
+            <ul className="wish-list">
+              {settled.map((w) => (
+                <li key={w.id} className={`wish ${w.status}`}><span className="wish-tag">{WISH_STATUS[w.status] ?? w.status}</span><span>{w.text}</span></li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** The promises and open wishes riding on an event, by the squad picker:
+ * whether the squad as picked keeps them. */
+function PromisesFor({ hub, eventId, picked, riders }: { hub: app.SeasonHub; eventId: number; picked: number[]; riders: app.SquadRider[] }) {
+  const ws = hub.wishes.filter((w) => w.eventId === eventId && (w.status === 'promised' || w.status === 'open'))
+  if (ws.length === 0) return null
+  const fit = new Map(riders.map((r) => [r.id, r.fit]))
+  const lines = ws.map((w) => {
+    const lead = w.kind === 'lead' || w.kind === 'rivalry'
+    const inSquad = picked.includes(w.riderId)
+    const stronger = lead ? riders.filter((r) => picked.includes(r.id) && r.id !== w.riderId && r.fit > (fit.get(w.riderId) ?? 0)).map((r) => r.name) : []
+    let state = inSquad ? 'in the squad' : 'not picked'
+    if (lead && inSquad && stronger.length) state = `picked, but ${stronger.join(', ')} suit${stronger.length === 1 ? 's' : ''} the race better`
+    const head = w.status === 'promised' ? 'Promised' : 'Wants'
+    const what = w.kind === 'ride' ? `${w.riderName} rides` : `${w.riderName} leads`
+    return { key: w.id, text: `${head}: ${what} (${state}).`, warn: !inSquad || stronger.length > 0 }
+  })
+  return (
+    <ul className="promises">
+      {lines.map((l) => <li key={l.key} className={l.warn ? 'warn' : ''}>{l.text}</li>)}
+    </ul>
   )
 }
 
@@ -401,6 +501,7 @@ function NextRace({ hub, reload, onRaced }: { hub: app.SeasonHub; reload: () => 
             <b>Squad {picked.length} of {squad.size}</b>
             <span className="muted">Riders sorted by how well the race suits them. Click a rider to pick or drop him.</span>
           </div>
+          <PromisesFor hub={hub} eventId={next.id} picked={picked} riders={squad.riders} />
           <div className="squad-wrap">
             <table className="squad">
               <thead>
@@ -1048,6 +1149,125 @@ function PotentialCell({ r }: { r: app.SeasonRiderInfo }) {
       <b>{r.scout}</b>
       <small>{r.peakLo.toFixed(1)}–{r.peakHi.toFixed(1)} W/kg</small>
     </span>
+  )
+}
+
+/** History: the team's years and awards, records, the hall of fame and each
+ * race's honour roll (real winners before the save began, then the save's). */
+function History({ hub }: { hub: app.SeasonHub }) {
+  const sid = hub.season.id
+  const [h, setH] = useState<app.HistoryInfo | null>(null)
+  const [cat, setCat] = useState('')
+  useEffect(() => {
+    App.GetSeasonHistory(sid).then(setH)
+  }, [sid])
+  if (!h) return <div className="empty-state">Loading the history…</div>
+  const who = (id: number, name: string) => (id ? <RiderLink id={id} name={name} seasonId={sid} /> : <span>{name}</span>)
+  const rolls = h.rolls.filter((r) => !cat || r.category === cat)
+  return (
+    <div className="history">
+      <section className="card">
+        <h2>{hub.season.team}, year by year</h2>
+        <table className="roster history-years">
+          <thead>
+            <tr><th>Year</th><th className="num">Team ranking</th><th className="num">Points</th><th className="num">Wins</th><th>Best result</th></tr>
+          </thead>
+          <tbody>
+            {h.years.map((y) => (
+              <tr key={y.year}>
+                <td><b>{y.year}</b>{!y.done && <span className="muted"> (so far)</span>}</td>
+                <td className="num">{y.teamRank ? `${y.teamRank} of ${y.teams}` : '—'}</td>
+                <td className="num">{y.points}</td>
+                <td className="num">{y.wins}</td>
+                <td>{y.bestResult || <span className="muted">—</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {h.years.filter((y) => y.awards.length > 0).map((y) => (
+          <div key={y.year} className="awards">
+            <h3>{y.year} awards{!y.done && ' so far'}</h3>
+            <ul>
+              {y.awards.map((a) => (
+                <li key={a.title} className={a.mine ? 'mine' : ''}>
+                  <span className="award-title">{a.title}</span>
+                  {a.name ? who(a.riderId, a.name) : <b>{a.team}</b>}
+                  {a.name && <span className="muted"> · {a.team}</span>}
+                  <span className="muted"> · {a.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+
+      <div className="history-grid">
+        <section className="card">
+          <h2>Records</h2>
+          <ul className="records">
+            {h.records.map((r) => (
+              <li key={r.title}>
+                <span className="award-title">{r.title}</span>
+                {who(r.riderId, r.holder)} <b>{r.value}</b>
+                <span className="muted"> · {r.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="card">
+          <h2>Hall of fame</h2>
+          <p className="muted small">Wins since {h.startYear}, and real wins of these races before it (from {h.startYear - 10}).</p>
+          <table className="roster fame">
+            <thead>
+              <tr><th>Rider</th><th className="num" title="Grand Tours">GT</th><th className="num">Monuments</th><th className="num" title="Other races and stage races">Other</th><th className="num">Stages</th></tr>
+            </thead>
+            <tbody>
+              {h.fame.map((f) => (
+                <tr key={`${f.riderId}-${f.name}`}>
+                  <td>{who(f.riderId, f.name)}{f.team && <span className="muted"> · {f.team}</span>}</td>
+                  <td className="num">{f.grandTours || ''}</td>
+                  <td className="num">{f.monuments || ''}</td>
+                  <td className="num">{f.otherWins || ''}</td>
+                  <td className="num">{f.stageWins || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <section className="card">
+        <div className="card-head">
+          <h2>Honour rolls</h2>
+          <select value={cat} onChange={(e) => setCat(e.target.value)}>
+            <option value="">All races</option>
+            <option value="grandtour">Grand Tours</option>
+            <option value="monument">Monuments</option>
+            <option value="classic">Classics</option>
+            <option value="weeklong">Week-long races</option>
+          </select>
+        </div>
+        <p className="muted small">Winners in your save, then the real winners before {h.startYear} (in grey) where we have them.</p>
+        <div className="rolls">
+          {rolls.map((r) => (
+            <div key={r.event} className="roll">
+              <h3>{r.event}</h3>
+              {r.winners.length === 0 ? <div className="muted small">Not raced yet.</div> : (
+                <ol>
+                  {r.winners.slice(0, 12).map((w) => (
+                    <li key={w.year} className={w.real ? 'real' : w.team === hub.season.team ? 'mine' : ''}>
+                      <span className="roll-year">{w.year}</span>
+                      {who(w.riderId, w.name)}
+                      {w.team && <span className="muted"> · {w.team}</span>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
   )
 }
 

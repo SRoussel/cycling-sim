@@ -44,16 +44,17 @@ type ProfileStat struct {
 
 // RiderProfile is everything the rider panel shows.
 type RiderProfile struct {
-	ID        int64         `json:"id"`
-	Name      string        `json:"name"`
-	Team      string        `json:"team"`
-	Age       int           `json:"age"`
-	Specialty string        `json:"specialty"`
-	FieldSize int           `json:"fieldSize"`
-	Field     string        `json:"field"` // who the percentiles compare with
-	Curve     []CurvePoint  `json:"curve"`
-	Physical  []ProfileStat `json:"physical"`
-	Ratings   []ProfileStat `json:"ratings"`
+	ID        int64          `json:"id"`
+	Name      string         `json:"name"`
+	Team      string         `json:"team"`
+	Age       int            `json:"age"`
+	Specialty string         `json:"specialty"`
+	FieldSize int            `json:"fieldSize"`
+	Field     string         `json:"field"` // who the percentiles compare with
+	Curve     []CurvePoint   `json:"curve"`
+	Physical  []ProfileStat  `json:"physical"`
+	Ratings   []ProfileStat  `json:"ratings"`
+	Palmares  []PalmaresInfo `json:"palmares"` // in a season: his wins and big podiums
 }
 
 type profileMetric struct {
@@ -129,7 +130,10 @@ func (a *App) GetRiderProfile(riderID, seasonID int64) (RiderProfile, error) {
 		return RiderProfile{}, fmt.Errorf("rider %d not found", riderID)
 	}
 	out := RiderProfile{ID: rider.ID, Name: rider.Name, Team: rider.Team, Age: rider.Age,
-		Specialty: simulation.SpecialtyName(rider), FieldSize: len(field), Field: label}
+		Specialty: simulation.SpecialtyName(rider), FieldSize: len(field), Field: label, Palmares: []PalmaresInfo{}}
+	if seasonID > 0 {
+		out.Palmares = a.palmares(seasonID, riderID)
+	}
 
 	// The curve, for everyone (cheap: a few hundred riders × 15 points).
 	curves := make([][]float64, len(field))

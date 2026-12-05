@@ -132,6 +132,13 @@ func EnsureMarket(db *database.DB, s *model.Season) error {
 	if s.Phase != model.PhaseRacing || s.MarketYear >= s.Year || s.Date.Before(TransferOpens(s.Year)) {
 		return nil
 	}
+	// Another caller may have opened it since s was read.
+	if saved, err := db.GetSeason(s.ID); err != nil {
+		return err
+	} else if saved.MarketYear >= s.Year {
+		s.MarketYear = saved.MarketYear
+		return nil
+	}
 	if err := EnsureRenewals(db, s); err != nil {
 		return err
 	}

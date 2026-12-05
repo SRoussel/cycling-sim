@@ -76,6 +76,7 @@ type SeasonHub struct {
 	NextCommitted int               `json:"nextCommitted"`
 	OffersOut     int               `json:"offersOut"`  // salaries of the player's open offers (count against the budget)
 	OffersOpen    int               `json:"offersOpen"` // riders with an open offer from the player
+	Wishes        []WishInfo        `json:"wishes"`     // this year's riders' wishes, open ones first
 	NextRiders    int               `json:"nextRiders"`
 	Roster        int               `json:"roster"`
 	Confidence    float64           `json:"confidence"`
@@ -262,6 +263,12 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 	if err != nil {
 		return SeasonHub{}, err
 	}
+	a.seasonMu.Lock()
+	err = season.EnsureWishes(a.db, s)
+	a.seasonMu.Unlock()
+	if err != nil {
+		return SeasonHub{}, err
+	}
 	srs, err := a.db.ListSeasonRiders(s.ID)
 	if err != nil {
 		return SeasonHub{}, err
@@ -278,6 +285,7 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 			}
 		}
 	}
+	hub.Wishes = a.wishInfos(s, srs)
 	hub.TransferOpen = s.Phase == model.PhaseOffseason || !s.Date.Before(season.TransferOpens(s.Year))
 	for _, sr := range srs {
 		if sr.Team == s.Team && !sr.Retired {

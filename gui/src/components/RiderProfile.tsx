@@ -151,6 +151,26 @@ function RiderProfilePanel({ riderId, seasonId, onClose }: { riderId: number; se
               </div>
             </div>
 
+            {seasonId > 0 && (
+              <section className="rp-section">
+                <h2>Palmarès</h2>
+                {profile.palmares.length === 0 ? (
+                  <p className="rp-note muted">No wins or big podiums yet.</p>
+                ) : (
+                  <ul className="rp-palmares">
+                    {profile.palmares.map((l, i) => (
+                      <li key={i} className={`${l.major ? 'major' : ''}${l.real ? ' real' : ''}`}>
+                        <span className="rp-pal-year">{l.year}</span>
+                        <span className="rp-pal-what">{l.what}</span>
+                        <span>{l.event}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {profile.palmares.some((l) => l.real) && <p className="rp-note muted">In grey: real wins before the save began.</p>}
+              </section>
+            )}
+
             <section className="rp-section">
               <h2>Power curve</h2>
               <p className="rp-note muted">

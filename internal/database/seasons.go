@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS seasons (
 	budget INTEGER NOT NULL DEFAULT 0,
 	renewed_year INTEGER NOT NULL DEFAULT 0,
 	prospects_year INTEGER NOT NULL DEFAULT 0,
-	market_year INTEGER NOT NULL DEFAULT 0
+	market_year INTEGER NOT NULL DEFAULT 0,
+	wishes_year INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS season_riders (
@@ -131,6 +132,20 @@ CREATE TABLE IF NOT EXISTS season_offers (
 	FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS season_wishes (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	season_id INTEGER NOT NULL,
+	year INTEGER NOT NULL,
+	rider_id INTEGER NOT NULL,
+	other_id INTEGER NOT NULL DEFAULT 0,
+	kind TEXT NOT NULL,
+	event_id INTEGER NOT NULL DEFAULT 0,
+	amount INTEGER NOT NULL DEFAULT 0,
+	status TEXT NOT NULL,
+	made TEXT NOT NULL,
+	FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS season_entries (
 	season_id INTEGER NOT NULL,
 	event_id INTEGER NOT NULL,
@@ -149,8 +164,8 @@ func parseDate(s string) time.Time {
 
 // CreateSeason inserts a season and assigns its ID.
 func (db *DB) CreateSeason(s *model.Season) error {
-	res, err := db.Exec(`INSERT INTO seasons (name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.Name, s.Team, s.Year, s.StartYear, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear)
+	res, err := db.Exec(`INSERT INTO seasons (name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year, wishes_year) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.Name, s.Team, s.Year, s.StartYear, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear, s.WishesYear)
 	if err != nil {
 		return fmt.Errorf("inserting season: %w", err)
 	}
@@ -160,8 +175,8 @@ func (db *DB) CreateSeason(s *model.Season) error {
 
 // UpdateSeason saves a season's year, date and team.
 func (db *DB) UpdateSeason(s *model.Season) error {
-	_, err := db.Exec(`UPDATE seasons SET name = ?, team = ?, year = ?, date = ?, phase = ?, budget = ?, renewed_year = ?, prospects_year = ?, market_year = ? WHERE id = ?`,
-		s.Name, s.Team, s.Year, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear, s.ID)
+	_, err := db.Exec(`UPDATE seasons SET name = ?, team = ?, year = ?, date = ?, phase = ?, budget = ?, renewed_year = ?, prospects_year = ?, market_year = ?, wishes_year = ? WHERE id = ?`,
+		s.Name, s.Team, s.Year, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear, s.WishesYear, s.ID)
 	return err
 }
 
@@ -169,8 +184,8 @@ func (db *DB) UpdateSeason(s *model.Season) error {
 func (db *DB) GetSeason(id int64) (*model.Season, error) {
 	var s model.Season
 	var date string
-	err := db.QueryRow(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year FROM seasons WHERE id = ?`, id).
-		Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear)
+	err := db.QueryRow(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year, wishes_year FROM seasons WHERE id = ?`, id).
+		Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear, &s.WishesYear)
 	if err != nil {
 		return nil, fmt.Errorf("getting season %d: %w", id, err)
 	}
@@ -180,7 +195,7 @@ func (db *DB) GetSeason(id int64) (*model.Season, error) {
 
 // ListSeasons returns every season, newest first.
 func (db *DB) ListSeasons() ([]model.Season, error) {
-	rows, err := db.Query(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year FROM seasons ORDER BY id DESC`)
+	rows, err := db.Query(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year, wishes_year FROM seasons ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +204,7 @@ func (db *DB) ListSeasons() ([]model.Season, error) {
 	for rows.Next() {
 		var s model.Season
 		var date string
-		if err := rows.Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear, &s.WishesYear); err != nil {
 			return nil, err
 		}
 		s.Date = parseDate(date)
@@ -211,6 +226,7 @@ func (db *DB) DeleteSeason(id int64) error {
 		`DELETE FROM season_objectives WHERE season_id = ?`,
 		`DELETE FROM season_news WHERE season_id = ?`,
 		`DELETE FROM season_offers WHERE season_id = ?`,
+		`DELETE FROM season_wishes WHERE season_id = ?`,
 		`DELETE FROM season_events WHERE season_id = ?`,
 		`DELETE FROM season_riders WHERE season_id = ?`,
 		`DELETE FROM seasons WHERE id = ?`,
@@ -443,6 +459,61 @@ var seasonMigrations = []string{
 	`ALTER TABLE season_riders ADD COLUMN prospect INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE seasons ADD COLUMN prospects_year INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE seasons ADD COLUMN market_year INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE seasons ADD COLUMN wishes_year INTEGER NOT NULL DEFAULT 0`,
+}
+
+// ListWishes returns a season's riders' wishes (year 0: every year), oldest first.
+func (db *DB) ListWishes(seasonID int64, year int) ([]model.Wish, error) {
+	q := `SELECT id, season_id, year, rider_id, other_id, kind, event_id, amount, status, made FROM season_wishes WHERE season_id = ?`
+	args := []any{seasonID}
+	if year != 0 {
+		q += ` AND year = ?`
+		args = append(args, year)
+	}
+	rows, err := db.Query(q+` ORDER BY id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.Wish
+	for rows.Next() {
+		var w model.Wish
+		var made string
+		if err := rows.Scan(&w.ID, &w.SeasonID, &w.Year, &w.RiderID, &w.OtherID, &w.Kind, &w.EventID, &w.Amount, &w.Status, &made); err != nil {
+			return nil, err
+		}
+		w.Made = parseDate(made)
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+// SaveWishes inserts new wishes (ID 0, assigned) and updates the others.
+func (db *DB) SaveWishes(ws []model.Wish) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for i := range ws {
+		w := &ws[i]
+		if w.ID == 0 {
+			res, err := tx.Exec(`INSERT INTO season_wishes (season_id, year, rider_id, other_id, kind, event_id, amount, status, made)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.SeasonID, w.Year, w.RiderID, w.OtherID, w.Kind, w.EventID, w.Amount, w.Status, w.Made.Format(dateLayout))
+			if err != nil {
+				return err
+			}
+			if w.ID, err = res.LastInsertId(); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := tx.Exec(`UPDATE season_wishes SET rider_id = ?, other_id = ?, amount = ?, status = ? WHERE id = ?`,
+			w.RiderID, w.OtherID, w.Amount, w.Status, w.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // ListOffers returns a season's open contract offers, by rider and team.

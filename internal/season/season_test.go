@@ -224,6 +224,12 @@ func TestYearEndAndStart(t *testing.T) {
 	if retired == 0 || neo < retired || free == 0 {
 		t.Fatalf("retired %d, new pros %d, free agents %d", retired, neo, free)
 	}
+	// The year was marked raced without results, so the board may have
+	// sacked the manager; this test is about the year's turn: he stays.
+	s.Sacked = false
+	if err := db.UpdateSeason(s); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := StartYear(db, s); err != nil {
 		t.Fatal(err)
 	}

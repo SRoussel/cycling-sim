@@ -884,10 +884,10 @@ function Finances({ hub, openTab, reload }: { hub: app.SeasonHub; openTab: (t: T
           <section className="card">
             <h2>Next year, {year + 1}</h2>
             {line('Budget (projected)', money(nextBudget), "set at the year's end: the board's part and the sponsor's, as things stand")}
-            {line("Board's part", money(nextBudget - hub.projectedSponsor), `${Math.round(hub.confidence)}% confidence: 88% of this year's at none, 112% at full`)}
+            {line("Board's part", money(nextBudget - hub.projectedSponsor), `${Math.round(hub.confidence)}% confidence: 90% of this year's at none, 105% at full, level at about 67%`)}
             {line("Sponsor's part", money(hub.projectedSponsor), hub.sponsorLeaves
               ? `${Math.round(hub.satisfaction)}% satisfied and its contract ends: it would leave, a new sponsor pays a quarter less`
-              : `${Math.round(hub.satisfaction)}% satisfied: 85% of this year's at none, 115% at full${s.sponsorUntil === year ? '; it renews at 50% or more' : ''}`, hub.sponsorLeaves)}
+              : `${Math.round(hub.satisfaction)}% satisfied: 88% of this year's at none, 106% at full, level at about 67%${s.sponsorUntil === year ? '; it renews at 50% or more' : ''}`, hub.sponsorLeaves)}
             {line('Committed', money(hub.nextCommitted), `${hub.nextRiders} riders under contract or signed for ${year + 1}, and the staff`, hub.nextCommitted > nextBudget)}
             {line('Room to sign', money(nextRoom), nextRoom < 0 ? 'over the projected budget' : `for renewals and signings (${expiring.length} of your riders still to renew)`, nextRoom < 0)}
             <div className="actions">

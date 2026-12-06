@@ -4,7 +4,8 @@ package season
 // year the sponsor sets its own goals, about being seen rather than the
 // board's results: podiums all year, a result in its home country, the
 // Tour de France, and the team's star at the Tour. Its satisfaction moves
-// its share of next year's budget (85% at none, 115% at full), and when its
+// its share of next year's budget (88% at none, 106% at full, level at a
+// typical year's ~67%), and when its
 // contract ends an unhappy sponsor leaves: a new one pays a quarter less.
 // The sponsor's goals pull against the board's (which follow the leaders'
 // targets) and the riders' wishes (a star who'd rather ride the Giro).
@@ -70,7 +71,7 @@ const sponsorMinEvents = 3
 
 // NextSponsor is the sponsor's money next year at a satisfaction (0-100).
 func NextSponsor(amount int, satisfaction float64) int {
-	return int(math.Round(float64(amount)*(0.85+0.30*satisfaction/100)/10) * 10)
+	return int(math.Round(float64(amount)*(0.88+0.18*satisfaction/100)/10) * 10)
 }
 
 // ProjectedBudget is next year's budget if the board's confidence and the

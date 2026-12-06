@@ -43,7 +43,7 @@ func TestSponsor(t *testing.T) {
 	}
 
 	c := &model.Season{Year: 2026, Budget: 20000, Sponsor: 10000, SponsorUntil: 2027}
-	if b, sp, leaves := ProjectedBudget(c, 50, 100); b != 10000+11500 || sp != 11500 || leaves {
+	if b, sp, leaves := ProjectedBudget(c, 50, 100); b != 9750+10600 || sp != 10600 || leaves {
 		t.Errorf("happy sponsor: %d %d %v", b, sp, leaves)
 	}
 	c.Year = 2027

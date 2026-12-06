@@ -495,7 +495,9 @@ func EnsureRenewals(db *database.DB, s *model.Season) error {
 }
 
 // NextBudget is next year's budget from this year's and the board's
-// confidence (%): from 88% of it at no confidence to 112% at full.
+// confidence (%): from 90% of it at no confidence to 105% at full, about
+// level at a typical year's confidence (~67%), so a budget grows only with
+// years better than most teams have.
 func NextBudget(budget int, confidence float64) int {
-	return int(math.Round(float64(budget)*(0.88+0.24*confidence/100)/10) * 10)
+	return int(math.Round(float64(budget)*(0.90+0.15*confidence/100)/10) * 10)
 }

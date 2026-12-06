@@ -144,7 +144,7 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 		return nil, err
 	}
 	camps := campsBy(allCamps)
-	levels, err := staffLevels(db, s)
+	levels, err := teamLevels(db, s)
 	if err != nil {
 		return nil, err
 	}
@@ -163,10 +163,7 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 			}
 			continue
 		}
-		r := atEvent(sr, days, e, camps[sr.ID])
-		if sr.Team == s.Team {
-			r = withDS(r, levels[model.StaffDS])
-		}
+		r := withDS(atEvent(sr, days, e, camps[sr.ID]), levels[sr.Team][model.StaffDS])
 		switch {
 		case sr.Team != s.Team:
 			if planned[sr.ID] {
@@ -437,11 +434,11 @@ func finish(db *database.DB, p *Prepared, results []model.SeasonResult) error {
 	if err != nil {
 		return err
 	}
-	levels, err := staffLevels(db, p.Season)
+	levels, err := teamLevels(db, p.Season)
 	if err != nil {
 		return err
 	}
-	wishNews = append(wishNews, applyInjuries(p, srs, p.Season.Date, levels[model.StaffDoctor])...)
+	wishNews = append(wishNews, applyInjuries(p, srs, p.Season.Date, levels)...)
 	if err := db.SaveSeasonRiders(p.Season.ID, srs); err != nil {
 		return err
 	}

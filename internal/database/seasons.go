@@ -183,6 +183,29 @@ CREATE TABLE IF NOT EXISTS season_staff (
 	PRIMARY KEY (season_id, role)
 );
 
+CREATE TABLE IF NOT EXISTS season_team_staff (
+	season_id INTEGER NOT NULL,
+	team TEXT NOT NULL,
+	role TEXT NOT NULL,
+	name TEXT NOT NULL,
+	nationality TEXT NOT NULL DEFAULT '',
+	rating INTEGER NOT NULL,
+	salary INTEGER NOT NULL,
+	hired INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (season_id, team, role)
+);
+
+CREATE TABLE IF NOT EXISTS season_managers (
+	season_id INTEGER NOT NULL,
+	team TEXT NOT NULL,
+	name TEXT NOT NULL,
+	nationality TEXT NOT NULL DEFAULT '',
+	reputation REAL NOT NULL,
+	since INTEGER NOT NULL,
+	poor INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (season_id, team)
+);
+
 CREATE TABLE IF NOT EXISTS season_leads (
 	season_id INTEGER NOT NULL,
 	event_id INTEGER NOT NULL,
@@ -292,6 +315,8 @@ func (db *DB) DeleteSeason(id int64) error {
 		`DELETE FROM season_staff WHERE season_id = ?`,
 		`DELETE FROM season_career WHERE season_id = ?`,
 		`DELETE FROM season_jobs WHERE season_id = ?`,
+		`DELETE FROM season_team_staff WHERE season_id = ?`,
+		`DELETE FROM season_managers WHERE season_id = ?`,
 		`DELETE FROM season_events WHERE season_id = ?`,
 		`DELETE FROM season_riders WHERE season_id = ?`,
 		`DELETE FROM seasons WHERE id = ?`,
@@ -910,5 +935,76 @@ func (db *DB) SaveJobs(seasonID int64, year int, teams []string) error {
 // DeleteStaff removes the player's staff (he has moved to another team).
 func (db *DB) DeleteStaff(seasonID int64) error {
 	_, err := db.Exec(`DELETE FROM season_staff WHERE season_id = ?`, seasonID)
+	return err
+}
+
+// ListTeamStaff returns the AI teams' staff: team -> role -> staff member.
+func (db *DB) ListTeamStaff(seasonID int64) (map[string]map[string]model.Staff, error) {
+	rows, err := db.Query(`SELECT team, role, name, nationality, rating, salary, hired FROM season_team_staff WHERE season_id = ?`, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]model.Staff{}
+	for rows.Next() {
+		var team string
+		st := model.Staff{SeasonID: seasonID}
+		if err := rows.Scan(&team, &st.Role, &st.Name, &st.Nationality, &st.Rating, &st.Salary, &st.Hired); err != nil {
+			return nil, err
+		}
+		if out[team] == nil {
+			out[team] = map[string]model.Staff{}
+		}
+		out[team][st.Role] = st
+	}
+	return out, rows.Err()
+}
+
+// SetTeamStaff puts a staff member in a role at an AI team.
+func (db *DB) SetTeamStaff(team string, st model.Staff) error {
+	_, err := db.Exec(`INSERT INTO season_team_staff (season_id, team, role, name, nationality, rating, salary, hired) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(season_id, team, role) DO UPDATE SET name = excluded.name, nationality = excluded.nationality,
+		rating = excluded.rating, salary = excluded.salary, hired = excluded.hired`,
+		st.SeasonID, team, st.Role, st.Name, st.Nationality, st.Rating, st.Salary, st.Hired)
+	return err
+}
+
+// DeleteTeamStaff removes an AI team's staff (the player has taken it over).
+func (db *DB) DeleteTeamStaff(seasonID int64, team string) error {
+	_, err := db.Exec(`DELETE FROM season_team_staff WHERE season_id = ? AND team = ?`, seasonID, team)
+	return err
+}
+
+// ListManagers returns the AI teams' managers by team (a team missing has
+// a vacancy).
+func (db *DB) ListManagers(seasonID int64) (map[string]model.Manager, error) {
+	rows, err := db.Query(`SELECT team, name, nationality, reputation, since, poor FROM season_managers WHERE season_id = ?`, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]model.Manager{}
+	for rows.Next() {
+		m := model.Manager{SeasonID: seasonID}
+		if err := rows.Scan(&m.Team, &m.Name, &m.Nationality, &m.Reputation, &m.Since, &m.Poor); err != nil {
+			return nil, err
+		}
+		out[m.Team] = m
+	}
+	return out, rows.Err()
+}
+
+// SetManager puts (or updates) an AI team's manager.
+func (db *DB) SetManager(m model.Manager) error {
+	_, err := db.Exec(`INSERT INTO season_managers (season_id, team, name, nationality, reputation, since, poor) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(season_id, team) DO UPDATE SET name = excluded.name, nationality = excluded.nationality,
+		reputation = excluded.reputation, since = excluded.since, poor = excluded.poor`,
+		m.SeasonID, m.Team, m.Name, m.Nationality, m.Reputation, m.Since, m.Poor)
+	return err
+}
+
+// DeleteManager leaves a team without a manager (a vacancy).
+func (db *DB) DeleteManager(seasonID int64, team string) error {
+	_, err := db.Exec(`DELETE FROM season_managers WHERE season_id = ? AND team = ?`, seasonID, team)
 	return err
 }

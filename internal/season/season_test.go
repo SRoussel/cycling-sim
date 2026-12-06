@@ -603,7 +603,7 @@ func TestInjuries(t *testing.T) {
 		}
 	}
 	p := &Prepared{Season: s, Event: &e, crashes: map[int64]crash{mine.ID: {out: true, day: e.Start}}}
-	news := applyInjuries(p, srs, s.Date, 0)
+	news := applyInjuries(p, srs, s.Date, nil)
 	var hurtR model.SeasonRider
 	for _, sr := range srs {
 		if sr.ID == mine.ID {

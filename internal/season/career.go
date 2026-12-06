@@ -21,13 +21,14 @@ import (
 )
 
 const (
-	sackPrevious = 50.0 // a poor year
-	sackSecond   = 35.0 // a second poor year below this: sacked
-	sackDisaster = 10.0 // a year this bad: sacked at once
-	repSacked    = 10.0 // reputation lost to a sacking
-	repMaxChange = 8.0  // reputation moves at most this much a year
-	jobChance    = 0.4  // chance a stronger team that rates him offers
-	maxJobs      = 3
+	sackPrevious  = 50.0 // a poor year
+	sackSecond    = 35.0 // a second poor year below this: sacked
+	sackDisaster  = 10.0 // a year this bad: sacked at once
+	repSacked     = 10.0 // reputation lost to a sacking
+	repMaxChange  = 8.0  // reputation moves at most this much a year
+	jobChance     = 0.25 // chance a stronger team that rates him offers its manager's job
+	vacancyChance = 0.8  // chance a team without a manager that rates him offers
+	maxJobs       = 3
 )
 
 // teamNeed is the reputation a team wants in its manager, by its strength
@@ -147,21 +148,44 @@ func drawJobs(db *database.DB, s *model.Season, srs []model.SeasonRider, say fun
 	}
 	sort.Slice(teams, func(i, j int) bool { return ranks[teams[i]] < ranks[teams[j]] })
 	rng := rngFor(s, 47)
+	open, err := vacancies(db, s, ranks)
+	if err != nil {
+		return err
+	}
 	var jobs []string
+	has := map[string]bool{}
+	offer := func(t string) {
+		if !has[t] && len(jobs) < maxJobs {
+			has[t] = true
+			jobs = append(jobs, t)
+		}
+	}
+	// Teams whose manager has gone want one they rate (a sacked manager is
+	// rated a little lower).
+	reach := s.Reputation + 5
+	if s.Sacked {
+		reach = s.Reputation
+	}
+	for _, t := range open {
+		if teamNeed(ranks[t]) <= reach && teamNeed(ranks[t]) >= s.Reputation-25 && rng.Float64() < vacancyChance {
+			offer(t)
+		}
+	}
 	if s.Sacked {
 		for _, t := range teams {
-			if len(jobs) < maxJobs && teamNeed(ranks[t]) <= s.Reputation-5 {
-				jobs = append(jobs, t)
+			if teamNeed(ranks[t]) <= s.Reputation-5 {
+				offer(t)
 			}
 		}
 		for i := len(teams) - 1; len(jobs) == 0 && i >= 0 && i >= len(teams)-2; i-- {
-			jobs = append(jobs, teams[i]) // nobody rates him: the weakest teams
+			offer(teams[i]) // nobody rates him: the weakest teams
 		}
 	} else {
+		// Stronger teams may want him in place of their manager.
 		own := ranks[s.Team]
 		for _, t := range teams {
-			if len(jobs) < maxJobs-1 && ranks[t] < own && teamNeed(ranks[t]) <= s.Reputation+3 && rng.Float64() < jobChance {
-				jobs = append(jobs, t)
+			if ranks[t] < own && teamNeed(ranks[t]) <= s.Reputation+3 && rng.Float64() < jobChance {
+				offer(t)
 			}
 		}
 	}
@@ -223,14 +247,29 @@ func AcceptJob(db *database.DB, s *model.Season, team string) error {
 			}
 		}
 	}
+	managers, err := db.ListManagers(s.ID)
+	if err != nil {
+		return err
+	}
+	var news []string
+	if m, ok := managers[team]; ok {
+		news = append(news, fmt.Sprintf("%s part with %s to make room for you.", team, m.Name))
+		if err := db.DeleteManager(s.ID, team); err != nil {
+			return err
+		}
+	}
+	if err := swapStaff(db, s, old, team); err != nil {
+		return err
+	}
 	s.Team, s.Sacked = team, false
-	s.Budget = int(math.Round(float64(WageBill(srs, team))*1.08/10) * 10)
-	if err := db.DeleteStaff(s.ID); err != nil {
+	if err := EnsureStaff(db, s); err != nil { // a team without staff: average ones
 		return err
 	}
-	if err := EnsureStaff(db, s); err != nil { // raises the budget by the staff's salaries
+	bill, err := StaffBill(db, s)
+	if err != nil {
 		return err
 	}
+	s.Budget = int(math.Round(float64(WageBill(srs, team))*1.08/10)*10) + bill
 	// A new sponsor deal, three years from now.
 	s.Sponsor = int(math.Round(float64(s.Budget)*sponsorShare/10) * 10)
 	s.SponsorUntil = s.Year + sponsorTerm - 1
@@ -240,8 +279,12 @@ func AcceptJob(db *database.DB, s *model.Season, team string) error {
 	if err := db.SaveJobs(s.ID, s.Year, nil); err != nil {
 		return err
 	}
-	return db.AddNews([]model.NewsItem{{SeasonID: s.ID, Year: s.Year, Date: s.Date, Mine: true,
-		Text: fmt.Sprintf("You leave %s to manage %s. Budget for %d: %s.", old, team, s.Year, Money(s.Budget))}})
+	items := []model.NewsItem{{SeasonID: s.ID, Year: s.Year, Date: s.Date, Mine: true,
+		Text: fmt.Sprintf("You leave %s to manage %s. Budget for %d: %s.", old, team, s.Year, Money(s.Budget))}}
+	for _, n := range news {
+		items = append(items, model.NewsItem{SeasonID: s.ID, Year: s.Year, Date: s.Date, Text: n})
+	}
+	return db.AddNews(items)
 }
 
 // Job is a team's offer as the player sees it.

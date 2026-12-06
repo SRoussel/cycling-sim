@@ -1163,7 +1163,38 @@ function Standings({ hub }: { hub: app.SeasonHub }) {
         <h2>Teams</h2>
         <TeamTable rows={hub.teams} />
       </section>
+      <Managers seasonId={sid} />
     </div>
+  )
+}
+
+/** Who runs each team, strongest first: its manager and its staff. */
+function Managers({ seasonId }: { seasonId: number }) {
+  const [rows, setRows] = useState<app.ManagerRow[]>([])
+  useEffect(() => {
+    App.GetSeasonManagers(seasonId).then(setRows)
+  }, [seasonId])
+  return (
+    <section className="card">
+      <h2>Managers</h2>
+      <p className="muted small">Teams by the strength of their riders. A manager whose team finishes well below that two years running, or once by a lot, is sacked.</p>
+      <table className="standings">
+        <thead>
+          <tr><th>Team</th><th>Manager</th><th className="num">Since</th><th className="num" title="Reputation">Rep.</th><th className="num" title="The staff's average rating (50: average)">Staff</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((m) => (
+            <tr key={m.team} className={m.player ? 'mine' : ''}>
+              <td><i className="team-bar" style={{ background: teamColor(m.team) }} />{m.team}</td>
+              <td>{m.name || <span className="muted">vacant</span>}</td>
+              <td className="num">{m.name ? m.since : ''}</td>
+              <td className="num">{m.name ? Math.round(m.reputation) : ''}</td>
+              <td className="num">{m.staff || ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   )
 }
 

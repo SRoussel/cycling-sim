@@ -321,6 +321,9 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 		err = season.EnsureReputation(a.db, s)
 	}
 	if err == nil {
+		err = season.EnsureWorld(a.db, s)
+	}
+	if err == nil {
 		err = season.EnsureSponsor(a.db, s)
 	}
 	a.seasonMu.Unlock()
@@ -1118,4 +1121,37 @@ func (a *App) AcceptSeasonJob(id int64, team string) error {
 		return err
 	}
 	return season.AcceptJob(a.db, s, team)
+}
+
+// ManagerRow is who runs a team: its manager (the player's team: him) and
+// its staff's average rating.
+type ManagerRow struct {
+	Team       string  `json:"team"`
+	Name       string  `json:"name"` // "" while the job is vacant
+	Since      int     `json:"since"`
+	Reputation float64 `json:"reputation"`
+	Staff      int     `json:"staff"`
+	Player     bool    `json:"player"`
+}
+
+// GetSeasonManagers lists every team's manager, by strength.
+func (a *App) GetSeasonManagers(id int64) ([]ManagerRow, error) {
+	a.seasonMu.Lock()
+	defer a.seasonMu.Unlock()
+	s, err := a.loadSeason(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := season.EnsureWorld(a.db, s); err != nil {
+		return nil, err
+	}
+	ms, err := season.Managers(a.db, s)
+	if err != nil {
+		return nil, err
+	}
+	out := []ManagerRow{}
+	for _, m := range ms {
+		out = append(out, ManagerRow{Team: m.Team, Name: m.Name, Since: m.Since, Reputation: m.Reputation, Staff: m.Staff, Player: m.Player})
+	}
+	return out, nil
 }

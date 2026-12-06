@@ -944,4 +944,4 @@ table.standings td:not(.num):not(.pos) { white-space: normal; }
 .roster.staff tr.candidate td { background: var(--color-surface-2); }
 
 .job { margin-top: 8px; }
-.roster td .team-bar { display: inline-block; width: 3px; height: 0.9em; margin-right: 6px; vertical-align: -1px; border-radius: 1px; }
+.roster td .team-bar, .standings td .team-bar { display: inline-block; width: 3px; height: 0.9em; margin-right: 6px; vertical-align: -1px; border-radius: 1px; }

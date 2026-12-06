@@ -40,6 +40,8 @@ export function GetSeasonHistory(arg1:number):Promise<app.HistoryInfo>;
 
 export function GetSeasonHub(arg1:number):Promise<app.SeasonHub>;
 
+export function GetSeasonManagers(arg1:number):Promise<Array<app.ManagerRow>>;
+
 export function GetSeasonMarket(arg1:number):Promise<Array<app.SeasonRiderInfo>>;
 
 export function GetSeasonRaceResults(arg1:number,arg2:number):Promise<app.RaceResults>;

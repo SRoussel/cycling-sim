@@ -267,3 +267,15 @@ type CareerYear struct {
 	Reputation   float64
 	Outcome      string
 }
+
+// Manager is an AI team's manager: his reputation (as the player's), the
+// year he took over and how many poor years in a row he has had.
+type Manager struct {
+	SeasonID    int64
+	Team        string
+	Name        string
+	Nationality string
+	Reputation  float64
+	Since       int
+	Poor        int
+}

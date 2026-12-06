@@ -74,6 +74,10 @@ export function GetSeasonHub(arg1) {
   return window['go']['app']['App']['GetSeasonHub'](arg1);
 }
 
+export function GetSeasonManagers(arg1) {
+  return window['go']['app']['App']['GetSeasonManagers'](arg1);
+}
+
 export function GetSeasonMarket(arg1) {
   return window['go']['app']['App']['GetSeasonMarket'](arg1);
 }

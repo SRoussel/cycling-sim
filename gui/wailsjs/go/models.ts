@@ -400,6 +400,28 @@ export namespace app {
 	        this.expected = source["expected"];
 	    }
 	}
+	export class ManagerRow {
+	    team: string;
+	    name: string;
+	    since: number;
+	    reputation: number;
+	    staff: number;
+	    player: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ManagerRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.team = source["team"];
+	        this.name = source["name"];
+	        this.since = source["since"];
+	        this.reputation = source["reputation"];
+	        this.staff = source["staff"];
+	        this.player = source["player"];
+	    }
+	}
 	export class MarketOffer {
 	    team: string;
 	    salary: number;

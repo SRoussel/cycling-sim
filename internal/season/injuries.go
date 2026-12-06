@@ -84,9 +84,9 @@ func hurt(sr *model.SeasonRider, kinds []injury, from time.Time, rng *rand.Rand,
 
 // applyInjuries hurts the riders who crashed in the event (crashes: rider ->
 // crashed out) and makes riders ill over the days since the last event.
-// doctor: the player's doctor's level (see StaffLevel). Changes srs;
-// returns the news.
-func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time, doctor float64) []model.NewsItem {
+// levels: each team's staff levels (the doctor's; see teamLevels). Changes
+// srs; returns the news.
+func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time, levels map[string]map[string]float64) []model.NewsItem {
 	s := p.Season
 	rng := rand.New(rand.NewSource(s.ID*7_919_003 + p.Event.ID*104_729 + int64(s.Year)))
 	end := p.Event.End
@@ -99,10 +99,7 @@ func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time, doctor
 	}
 	back := func(t time.Time) string { return t.Format("2 January") }
 	care := func(sr *model.SeasonRider) float64 {
-		if sr.Team == s.Team {
-			return 1 - doctorDays*doctor
-		}
-		return 1
+		return 1 - doctorDays*levels[sr.Team][model.StaffDoctor]
 	}
 	for i := range srs {
 		sr := &srs[i]
@@ -137,10 +134,7 @@ func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time, doctor
 		chance := 1 - math.Exp(-illnessPerYear*days/365)
 		for i := range srs {
 			sr := &srs[i]
-			ch := chance
-			if sr.Team == s.Team {
-				ch *= 1 - doctorIllness*doctor
-			}
+			ch := chance * (1 - doctorIllness*levels[sr.Team][model.StaffDoctor])
 			if sr.Retired || sr.Team == "" || sr.Prospect || Unavailable(*sr, end) || rng.Float64() >= ch {
 				continue
 			}

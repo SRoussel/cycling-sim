@@ -116,6 +116,12 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	if err := careerVerdict(db, s, progress, say); err != nil {
 		return nil, err
 	}
+	if err := EnsureWorld(db, s); err != nil {
+		return nil, err
+	}
+	if err := judgeManagers(db, s, srs, say); err != nil {
+		return nil, err
+	}
 
 	// 2. AI teams renew the riders they want (normally done at the start
 	// of the year; a season made before that rule does it now).
@@ -207,7 +213,7 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	}
 
 	// 4. Retirements, then ageing (young riders grow by their year's racing).
-	levels, err := staffLevels(db, s)
+	levels, err := teamLevels(db, s)
 	if err != nil {
 		return nil, err
 	}
@@ -240,10 +246,7 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 			dev.Factor = 1
 		}
 		before := sr.FTPWatts
-		grow, decline := 1.0, 1.0
-		if sr.Team == s.Team {
-			grow, decline = coachFactors(levels[model.StaffCoach])
-		}
+		grow, decline := coachFactors(levels[sr.Team][model.StaffCoach])
 		develop(sr, rng, dev.Factor*grow, decline)
 		if young && sr.Team == s.Team && sr.Age <= devMaxAge {
 			say(true, "%s (%d): threshold %+.1f%% (%s).", sr.Name, sr.Age, 100*(float64(sr.FTPWatts)/float64(before)-1), dev.Summary())
@@ -431,6 +434,11 @@ func StartYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		return nil, err
 	}
 	if err := EnsureWishes(db, s); err != nil {
+		return nil, err
+	}
+	if err := fillVacancies(db, s, srs, func(mine bool, f string, a ...any) {
+		news = append(news, model.NewsItem{SeasonID: s.ID, Year: s.Year, Date: date, Mine: mine, Text: fmt.Sprintf(f, a...)})
+	}); err != nil {
 		return nil, err
 	}
 	news = append(news, model.NewsItem{SeasonID: s.ID, Year: s.Year, Date: date, Mine: true, Text: fmt.Sprintf("The %d season begins.", s.Year)})

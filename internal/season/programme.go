@@ -28,8 +28,11 @@ type PlanEvent struct {
 	// teammate who does (empty: none chosen).
 	Lead   bool
 	LeadBy string
-	Squad  int // riders the team has planned for it
-	Size   int // squad size
+	// Championship: his nation picks the riders (he can peak and go to a
+	// camp for it, not be entered).
+	Championship bool
+	Squad        int // riders the team has planned for it
+	Size         int // squad size
 }
 
 // eventDay is the day of the year a peak for e is centred on (its middle).
@@ -76,7 +79,7 @@ func RiderPlan(db *database.DB, s *model.Season, riderID int64) (*model.SeasonRi
 			continue
 		}
 		mid := e.Start.AddDate(0, 0, (e.Days()-1)/2) // a stage race's form: at its middle
-		p := PlanEvent{Event: e, Size: SquadSize(&e), FormPct: 100 * simulation.SeasonForm(&sr.Rider, mid) * AltitudeFactor(camps, mid)}
+		p := PlanEvent{Event: e, Size: SquadSize(&e), Championship: Championship(e), FormPct: 100 * simulation.SeasonForm(&sr.Rider, mid) * AltitudeFactor(camps, mid)}
 		for _, c := range camps {
 			if c.EventID == e.ID {
 				p.Altitude = p.Altitude || c.Kind == model.CampAltitude
@@ -176,7 +179,7 @@ func SetRiderPlan(db *database.DB, s *model.Season, riderID int64, planned, peak
 			}
 			ids = append(ids, id)
 		}
-		if want[e.ID] == in {
+		if want[e.ID] == in || Championship(e) {
 			continue
 		}
 		if !want[e.ID] && leads[e.ID] == riderID {

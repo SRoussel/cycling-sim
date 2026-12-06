@@ -17,6 +17,7 @@ import (
 
 	"cycling_sim/internal/database"
 	"cycling_sim/internal/model"
+	"cycling_sim/internal/seed"
 	"cycling_sim/internal/service"
 )
 
@@ -165,8 +166,13 @@ func calendarEvents(db *database.DB, s *model.Season) ([]model.SeasonEvent, erro
 			continue
 		}
 		cat := model.CategoryClassic
-		if isOneOf(r.Name, monuments) {
+		switch {
+		case isOneOf(r.Name, monuments):
 			cat = model.CategoryMonument
+		case r.Name == seed.WorldsName:
+			cat = model.CategoryWorlds
+		case r.Name == seed.NationalsName:
+			cat = model.CategoryNationals
 		}
 		d := inYear(r.Date, s.Year)
 		events = append(events, model.SeasonEvent{SeasonID: s.ID, Year: s.Year, Kind: model.EventOneDay, RefID: r.ID, Name: r.Name, Category: cat, Start: d, End: d})

@@ -112,7 +112,7 @@ func drawWishes(db *database.DB, s *model.Season, rng *rand.Rand) ([]model.Wish,
 	}
 	var todo []model.SeasonEvent
 	for _, e := range events {
-		if !e.Done && e.Start.After(s.Date) {
+		if !e.Done && e.Start.After(s.Date) && !Championship(e) {
 			todo = append(todo, e)
 		}
 	}
@@ -161,6 +161,9 @@ func drawWishes(db *database.DB, s *model.Season, rng *rand.Rand) ([]model.Wish,
 	// where he suits it nearly as well (targetShare, as in planYear).
 	top := map[int64]float64{}
 	for _, e := range events {
+		if Championship(e) {
+			continue
+		}
 		f, err := gcOn(e)
 		if err != nil {
 			return nil, err
@@ -220,7 +223,7 @@ func drawWishes(db *database.DB, s *model.Season, rng *rand.Rand) ([]model.Wish,
 		}
 		planned := idSet(entries[e.ID])
 		for _, sr := range mine {
-			if sr.Nationality != country || planned[sr.ID] || values[sr.ID] >= leaderValue {
+			if nationOf(sr.Nationality) != country || planned[sr.ID] || values[sr.ID] >= leaderValue {
 				continue
 			}
 			f, err := fitOn(e)

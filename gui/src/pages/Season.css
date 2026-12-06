@@ -916,3 +916,23 @@ table.standings td:not(.num):not(.pos) { white-space: normal; }
   display: block;
   color: var(--color-warning, #e9c46a);
 }
+
+/* Champions' jerseys: a small tag by the name; the rainbow for the world champion. */
+.jersey {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  vertical-align: 1px;
+}
+.jersey.world {
+  color: #f5f5f5;
+  background: linear-gradient(90deg, #1d6fd1 0 20%, #e63946 20% 40%, #0b0d10 40% 60%, #f4d03f 60% 80%, #2a9d4a 80%) bottom / 100% 3px no-repeat;
+  padding-bottom: 2px;
+}
+.badge.worlds::before { background: conic-gradient(#1d6fd1 0 20%, #e63946 0 40%, #222 0 60%, #f4d03f 0 80%, #2a9d4a 0); }
+.badge.nationals::before { background: #9aa3ad; }

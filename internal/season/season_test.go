@@ -337,7 +337,7 @@ func TestRiderPlan(t *testing.T) {
 	// Ride and peak for one race only: the last with room for him.
 	var last model.SeasonEvent
 	for _, p := range plan {
-		if p.Planned || p.Squad < p.Size {
+		if !p.Championship && (p.Planned || p.Squad < p.Size) {
 			last = p.Event
 		}
 	}
@@ -860,5 +860,102 @@ func TestDevelopment(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestChampionships(t *testing.T) {
+	db := seededDB(t)
+	team := someTeam(t, db)
+	s, _ := New(db, team, "")
+	events, _ := db.ListSeasonEvents(s.ID, s.Year)
+	var nats, worlds *model.SeasonEvent
+	for i, e := range events {
+		switch e.Category {
+		case model.CategoryNationals:
+			nats = &events[i]
+		case model.CategoryWorlds:
+			worlds = &events[i]
+		}
+	}
+	if nats == nil || worlds == nil {
+		t.Fatalf("calendar lacks the championships (nationals %v, worlds %v)", nats, worlds)
+	}
+	entries, _ := db.ListSeasonEntries(s.ID)
+	if len(entries[nats.ID]) > 0 || len(entries[worlds.ID]) > 0 {
+		t.Errorf("teams planned riders for a championship")
+	}
+	srs, _ := db.ListSeasonRiders(s.ID)
+	nat := map[int64]string{}
+	for _, sr := range srs {
+		nat[sr.ID] = nationOf(sr.Nationality)
+	}
+
+	p, err := Prepare(db, s, nats.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Nationals) < 15 {
+		t.Fatalf("%d national championships", len(p.Nationals))
+	}
+	for _, nr := range p.Nationals {
+		for _, r := range nr.Config.Riders {
+			if nat[r.ID] != nr.Nation {
+				t.Fatalf("%s (%s) in the %s championship", r.Name, nat[r.ID], nr.Nation)
+			}
+		}
+	}
+	start := time.Now()
+	if err := Simulate(db, p, 1); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d national championships, %d riders, raced in %v", len(p.Nationals), len(p.Riders), time.Since(start).Round(time.Millisecond))
+	titles, _ := Titles(db, s)
+	if len(titles) != len(p.Nationals) {
+		t.Errorf("%d national champions for %d races", len(titles), len(p.Nationals))
+	}
+
+	s, _ = db.GetSeason(s.ID)
+	p, err = Prepare(db, s, worlds.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	squads := map[string]int{}
+	for _, r := range p.Riders {
+		if r.Team != NationName(nat[r.ID]) {
+			t.Fatalf("%s races for %s at the Worlds", r.Name, r.Team)
+		}
+		squads[r.Team]++
+	}
+	for n, k := range squads {
+		if k > 8 {
+			t.Errorf("%s has %d riders at the Worlds", n, k)
+		}
+	}
+	t.Logf("Worlds: %d riders from %d nations; Belgium %d, Italy %d, Slovenia %d", len(p.Riders), len(squads), squads["Belgium"], squads["Italy"], squads["Slovenia"])
+	if err := Simulate(db, p, 1); err != nil {
+		t.Fatal(err)
+	}
+	res, _ := db.ListSeasonResults(s.ID, s.Year, worlds.ID)
+	for _, r := range res {
+		if r.Position == 1 {
+			for _, sr := range srs {
+				if sr.ID == r.RiderID {
+					t.Logf("world champion %s (%s, %s), %d points", sr.Name, NationName(sr.Nationality), r.Team, r.Points)
+					if r.Team != sr.Team {
+						t.Errorf("result team %s, his trade team %s", r.Team, sr.Team)
+					}
+				}
+			}
+		}
+	}
+	titles, _ = Titles(db, s)
+	worldChamps := 0
+	for _, v := range titles {
+		if v == "World champion" {
+			worldChamps++
+		}
+	}
+	if worldChamps != 1 {
+		t.Errorf("%d world champions", worldChamps)
 	}
 }

@@ -79,5 +79,46 @@ func Squad(db *database.DB, s *model.Season, eventID int64) ([]SquadOption, erro
 	for i := range out {
 		out[i].TeamRank = i + 1
 	}
+	if Championship(*e) {
+		if err := calledUp(db, s, e, out); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
+}
+
+// calledUp marks which of the player's riders their nations call up for a
+// championship (Planned; the rest can't ride it, and why).
+func calledUp(db *database.DB, s *model.Season, e *model.SeasonEvent, out []SquadOption) error {
+	p, err := prepareChampionship(db, s, e)
+	if err != nil {
+		return err
+	}
+	in := map[int64]bool{}
+	for _, r := range p.Riders {
+		in[r.ID] = true
+	}
+	held := map[string]bool{}
+	for _, nr := range p.Nationals {
+		held[nr.Nation] = true
+	}
+	for i := range out {
+		o := &out[i]
+		n := nationOf(o.Nationality)
+		o.Planned = in[o.ID]
+		switch {
+		case o.Planned && e.Category == model.CategoryWorlds:
+			o.Why = "for " + NationName(n)
+		case o.Planned:
+			o.Why = "the " + nationAdj(n) + " championship"
+		case !o.Available:
+		case n == "":
+			o.Available, o.Why = false, "no nationality"
+		case e.Category == model.CategoryNationals && !held[n]:
+			o.Available, o.Why = false, fmt.Sprintf("too few %s riders for a championship", nationAdj(n))
+		default:
+			o.Available, o.Why = false, "not selected by "+NationName(n)
+		}
+	}
+	return nil
 }

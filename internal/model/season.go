@@ -125,6 +125,8 @@ const (
 	CategoryClassic   = "classic"
 	CategoryGrandTour = "grandtour"
 	CategoryWeekLong  = "weeklong"
+	CategoryWorlds    = "worlds"    // national teams, quotas by nation
+	CategoryNationals = "nationals" // one race per nation, in trade teams
 )
 
 // SeasonEvent is a race on a season's calendar: a one-day race (RefID: race

@@ -129,6 +129,10 @@ type SeasonRiderInfo struct {
 	Injury       string  `json:"injury"`
 	InjuredUntil string  `json:"injuredUntil"`
 	Detrain      float64 `json:"detrain"`
+	// Title: the jersey he wears ("World champion", "Belgian champion";
+	// empty: none); Nation: his country's name.
+	Title  string `json:"title"`
+	Nation string `json:"nation"`
 }
 
 // MarketOffer is a team's open offer to a rider.
@@ -156,6 +160,8 @@ type SquadInfo struct {
 	Riders []SquadRider         `json:"riders"`
 	Points []director.PlanPoint `json:"points"` // one-day races: the plan's decisive points
 	Race   *RaceInfo            `json:"race"`   // one-day races: the race (for the race screen)
+	// Championship: nations pick the riders (Planned: called up); simulated only.
+	Championship bool `json:"championship"`
 }
 
 type OfferReply struct {
@@ -269,7 +275,11 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 		return SeasonHub{}, err
 	}
 	a.seasonMu.Lock()
-	if err = season.EnsureCamps(a.db, s); err == nil {
+	err = season.EnsureChampionships(a.db, s)
+	if err == nil {
+		err = season.EnsureCamps(a.db, s)
+	}
+	if err == nil {
 		err = season.EnsureWishes(a.db, s)
 	}
 	a.seasonMu.Unlock()
@@ -419,6 +429,7 @@ func (a *App) seasonRiderInfos(s *model.Season, srs []model.SeasonRider, pick fu
 			}
 		}
 	}
+	titles, _ := season.Titles(a.db, s)
 	out := []SeasonRiderInfo{}
 	for _, sr := range srs {
 		if !pick(sr) {
@@ -432,6 +443,7 @@ func (a *App) seasonRiderInfos(s *model.Season, srs []model.SeasonRider, pick fu
 			NextSalary: sr.NextSalary, Morale: sr.Morale, Load: sr.Load, RaceDays: sr.RaceDays,
 			Points: pts[sr.ID].Points, Wins: pts[sr.ID].Wins, Programme: programme[sr.ID],
 			Ask: season.Ask(s, sr, v, ranks), Offers: []MarketOffer{},
+			Title: titles[sr.ID], Nation: season.NationName(sr.Nationality),
 		}
 		if os := byRider[sr.ID]; len(os) > 0 {
 			season.SortOffers(sr, os, ranks)
@@ -583,7 +595,8 @@ func (a *App) GetSeasonSquad(id, eventID int64) (SquadInfo, error) {
 	for _, in := range infos {
 		byID[in.ID] = in
 	}
-	out := SquadInfo{Event: eventInfo(*e), Size: season.SquadSize(e), Riders: []SquadRider{}, Points: []director.PlanPoint{}}
+	out := SquadInfo{Event: eventInfo(*e), Size: season.SquadSize(e), Riders: []SquadRider{}, Points: []director.PlanPoint{},
+		Championship: season.Championship(*e)}
 	for _, o := range opts {
 		out.Riders = append(out.Riders, SquadRider{SeasonRiderInfo: byID[o.ID], Fit: o.Fit, TeamRank: o.TeamRank,
 			LoadPct: o.LoadPct, FormPct: o.FormPct, Planned: o.Planned, Available: o.Available, Why: o.Why})
@@ -683,6 +696,9 @@ func (a *App) StartSeasonRace(id, eventID int64, plan RacePlan) (InteractiveSess
 	}
 	if p.Stages != nil {
 		return InteractiveSessionInfo{}, fmt.Errorf("%s is a stage race", p.Event.Name)
+	}
+	if season.Championship(*p.Event) {
+		return InteractiveSessionInfo{}, fmt.Errorf("the nations race %s: simulate it", p.Event.Name)
 	}
 	cfg := p.OneDay
 	sess := newInteractiveSession(s.Team)
@@ -900,6 +916,8 @@ type PlanEventInfo struct {
 	// Lead: he leads the team there; LeadBy: the teammate who does.
 	Lead   bool   `json:"lead"`
 	LeadBy string `json:"leadBy"`
+	// Championship: his nation picks the riders.
+	Championship bool `json:"championship"`
 }
 
 // GetRiderPlan returns a rider's plan for the rest of the year.
@@ -917,7 +935,7 @@ func (a *App) GetRiderPlan(id, riderID int64) (RiderPlanInfo, error) {
 	for _, p := range plan {
 		out.Events = append(out.Events, PlanEventInfo{Event: eventInfo(p.Event), Planned: p.Planned, Peak: p.Peak,
 			FormPct: p.FormPct, Squad: p.Squad, Size: p.Size, Altitude: p.Altitude, Recon: p.Recon, Away: p.Away,
-			Lead: p.Lead, LeadBy: p.LeadBy})
+			Lead: p.Lead, LeadBy: p.LeadBy, Championship: p.Championship})
 	}
 	devs, err := season.Developments(a.db, s, []model.SeasonRider{*sr})
 	if err != nil {

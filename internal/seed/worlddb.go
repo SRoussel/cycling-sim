@@ -39,7 +39,8 @@ type wdbRider struct {
 	Height    int // cm
 	Weight    int // kg
 	Charac    [14]float64
-	StartYear int // the database's season
+	StartYear int    // the database's season
+	Nation    string // country code (BEL, ITA...; empty in files imported before Dec 2026)
 }
 
 // ImportWorldDB reads the mod database at path (a mod directory or its
@@ -64,6 +65,19 @@ func ImportWorldDB(path, out string) (int, error) {
 		name string
 		div  int
 	}
+	// A rider's nation: his region's country's code.
+	country := map[int]string{}
+	if c := db.Tables["STA_country"]; c != nil {
+		for i := 0; i < c.Rows; i++ {
+			country[c.Int("IDcountry", i)] = c.String("CONSTANT", i)
+		}
+	}
+	regionNation := map[int]string{}
+	if r := db.Tables["STA_region"]; r != nil {
+		for i := 0; i < r.Rows; i++ {
+			regionNation[r.Int("IDregion", i)] = country[r.Int("fkIDcountry", i)]
+		}
+	}
 	byID := map[int]team{}
 	for i := 0; i < teams.Rows; i++ {
 		byID[teams.Int("IDteam", i)] = team{teams.String("gene_sz_name", i), teams.Int("fkIDdivision", i)}
@@ -81,6 +95,7 @@ func ImportWorldDB(path, out string) (int, error) {
 	for _, c := range characCols {
 		head = append(head, c)
 	}
+	head = append(head, "Nation")
 	_ = w.Write(head)
 	n := 0
 	for i := 0; i < cyc.Rows; i++ {
@@ -94,6 +109,7 @@ func ImportWorldDB(path, out string) (int, error) {
 		for _, c := range characCols {
 			row = append(row, strconv.Itoa(cyc.Int("charac_i_"+c, i)))
 		}
+		row = append(row, regionNation[cyc.Int("fkIDregion", i)])
 		_ = w.Write(row)
 		n++
 	}
@@ -125,6 +141,9 @@ func loadWorldDB() ([]wdbRider, error) {
 		x.StartYear, _ = strconv.Atoi(r[5])
 		for j := range characCols {
 			x.Charac[j], _ = strconv.ParseFloat(r[6+j], 64)
+		}
+		if len(r) > 6+len(characCols) {
+			x.Nation = r[6+len(characCols)]
 		}
 		out = append(out, x)
 	}
@@ -306,6 +325,9 @@ func withWorldDB(riders, train []model.Rider, wdb []wdbRider) []model.Rider {
 		}
 		if a := ageIn(x.Birth, x.StartYear); a >= 16 && a <= 50 {
 			riders[i].Age = a
+		}
+		if riders[i].Nationality == "" {
+			riders[i].Nationality = x.Nation
 		}
 		// Real height (riders.csv heights are mostly template values: Tarling
 		// 178 cm for 194), with the drag area rescaled by frontal area
@@ -517,10 +539,11 @@ func fitRatings(pairs []pair) ratingFit {
 // rider builds a rider from WorldDB facts and the fitted ratings.
 func (f ratingFit) rider(x wdbRider) model.Rider {
 	r := model.Rider{
-		Name:     x.Name,
-		Age:      ageIn(x.Birth, x.StartYear),
-		WeightKg: float64(x.Weight),
-		HeightCm: float64(x.Height),
+		Name:        x.Name,
+		Nationality: x.Nation,
+		Age:         ageIn(x.Birth, x.StartYear),
+		WeightKg:    float64(x.Weight),
+		HeightCm:    float64(x.Height),
 	}
 	if r.WeightKg < 45 || r.WeightKg > 100 {
 		r.WeightKg = 70

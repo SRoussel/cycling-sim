@@ -89,6 +89,11 @@ type Prepared struct {
 	Stages *service.StageRacePlan
 	// Lead: the player's chosen leader (0: the team decides; see SetLead).
 	Lead int64
+	// Nationals: the national championships, one race per nation (OneDay
+	// unused); trade: riders' trade teams at a championship (at the Worlds
+	// riders race for their nations).
+	Nationals []NationalRace
+	trade     map[int64]string
 	// crashes: riders who crashed in it, whether they crashed out and on
 	// which day (set when the result is recorded; injuries follow).
 	crashes map[int64]crash
@@ -106,6 +111,9 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 	}
 	if e.Done {
 		return nil, fmt.Errorf("%s has been raced", e.Name)
+	}
+	if Championship(*e) {
+		return prepareChampionship(db, s, e)
 	}
 	entries, err := db.ListSeasonEntries(s.ID)
 	if err != nil {
@@ -307,6 +315,9 @@ func AutoPicks(db *database.DB, s *model.Season, eventID int64) ([]int64, error)
 // Simulate races a prepared event without the player (seed 0: random) and
 // records it.
 func Simulate(db *database.DB, p *Prepared, seed int64) error {
+	if p.Event.Category == model.CategoryNationals {
+		return simulateNationals(db, p, seed)
+	}
 	if p.Stages != nil {
 		out := service.RunStageRace(p.Stages, seed, nil, p.Overrides())
 		return RecordStageRace(db, p, out)
@@ -320,6 +331,9 @@ func Simulate(db *database.DB, p *Prepared, seed int64) error {
 // racing load, and moves the season on to the race's date.
 func RecordOneDay(db *database.DB, p *Prepared, results []model.RaceResult) error {
 	teams := teamsOf(p.Riders)
+	for id, t := range p.trade {
+		teams[id] = t
+	}
 	p.crashes = map[int64]crash{}
 	var out []model.SeasonResult
 	for _, r := range results {
@@ -424,7 +438,11 @@ func finish(db *database.DB, p *Prepared, results []model.SeasonResult) error {
 	for _, sr := range srs {
 		names[sr.ID] = sr.Name
 	}
-	if err := db.AddNews(append(raceNews(p, results, names, end), wishNews...)); err != nil {
+	news := raceNews(p, results, names, end)
+	if Championship(*p.Event) {
+		news = championNews(p, results, srs, end)
+	}
+	if err := db.AddNews(append(news, wishNews...)); err != nil {
 		return err
 	}
 	p.Event.Done = true
@@ -515,7 +533,7 @@ func ordinal(n int) string {
 	return fmt.Sprintf("%d%s", n, suffix)
 }
 
-func sortedKeys(m map[string]int) []string {
+func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)

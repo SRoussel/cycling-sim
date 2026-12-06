@@ -22,6 +22,11 @@ import (
 	"unicode"
 )
 
+// realWorlds: the real men's world road champions before the save (English
+// Wikipedia; surnames as in history_results.csv).
+var realWorlds = map[int]string{2016: "Sagan", 2017: "Sagan", 2018: "Valverde", 2019: "Pedersen", 2020: "Alaphilippe",
+	2021: "Alaphilippe", 2022: "Evenepoel", 2023: "van der Poel", 2024: "Pogacar", 2025: "Pogacar"}
+
 // historyNames: calendar names the history file knows under another name.
 var historyNames = map[string]string{"Criterium du Dauphine": "Tour Auvergne-Rhone-Alpes"}
 
@@ -33,7 +38,7 @@ var (
 // loadRealWinners reads the real winners (surnames) by race and year.
 func loadRealWinners() map[string]map[int]string {
 	realOnce.Do(func() {
-		realWinners = map[string]map[int]string{}
+		realWinners = map[string]map[int]string{seed.WorldsName: realWorlds}
 		f, err := os.Open(seed.DataPath("history_results.csv"))
 		if err != nil {
 			return
@@ -233,6 +238,9 @@ func SeasonHistory(db *database.DB, s *model.Season) (*History, error) {
 	}
 	h := &History{}
 	for _, e := range cal {
+		if e.Category == model.CategoryNationals {
+			continue // a champion per nation: on riders' palmarès, not a roll
+		}
 		name := baseName(e.Name)
 		roll := HonourRoll{Event: name, Category: e.Category}
 		hn := name

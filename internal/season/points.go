@@ -33,9 +33,15 @@ func Points(category, kind string, position int) int {
 			table = gtGC
 		}
 	default:
-		table = classic
-		if category == model.CategoryMonument {
+		switch category {
+		case model.CategoryMonument:
 			table = monument
+		case model.CategoryWorlds:
+			table = worldsPoints
+		case model.CategoryNationals:
+			table = nationalsPoints
+		default:
+			table = classic
 		}
 	}
 	if position < 1 || position > len(table) {

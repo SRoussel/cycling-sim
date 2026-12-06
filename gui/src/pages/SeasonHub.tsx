@@ -26,6 +26,14 @@ const CATEGORY: Record<string, { label: string; badge: string }> = {
   classic: { label: 'classic', badge: 'hilly' },
   grandtour: { label: 'grand tour', badge: 'stage tdf' },
   weeklong: { label: 'week-long', badge: 'stage other' },
+  worlds: { label: 'world championships', badge: 'worlds' },
+  nationals: { label: 'national championships', badge: 'nationals' },
+}
+
+/** The jersey a rider wears (world or national champion). */
+function ChampionJersey({ title }: { title: string }) {
+  if (!title) return null
+  return <span className={`jersey${title === 'World champion' ? ' world' : ''}`}>{title}</span>
 }
 
 function CategoryBadge({ category }: { category: string }) {
@@ -469,6 +477,7 @@ function NextRace({ hub, reload, onRaced }: { hub: app.SeasonHub; reload: () => 
   }
 
   const pickedRiders = useMemo(() => (squad?.riders ?? []).filter((r) => picked.includes(r.id)), [squad, picked])
+  const champ = next.category === 'worlds' || next.category === 'nationals'
 
   return (
     <section className="card next-race">
@@ -479,10 +488,16 @@ function NextRace({ hub, reload, onRaced }: { hub: app.SeasonHub; reload: () => 
           <p className="muted"><CategoryBadge category={next.category} /></p>
         </div>
         <div className="actions">
-          <button className="secondary" onClick={simulate} disabled={busy || picked.length === 0}>{busy ? 'Racing…' : 'Simulate'}</button>
-          <button className="primary" onClick={raceLive} disabled={busy || picked.length === 0}>
-            {next.kind === 'oneday' && planning ? 'Start the race' : 'Race it live'}
-          </button>
+          {champ ? (
+            <button className="primary" onClick={simulate} disabled={busy}>{busy ? 'Racing…' : 'Simulate'}</button>
+          ) : (
+            <>
+              <button className="secondary" onClick={simulate} disabled={busy || picked.length === 0}>{busy ? 'Racing…' : 'Simulate'}</button>
+              <button className="primary" onClick={raceLive} disabled={busy || picked.length === 0}>
+                {next.kind === 'oneday' && planning ? 'Start the race' : 'Race it live'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -497,11 +512,24 @@ function NextRace({ hub, reload, onRaced }: { hub: app.SeasonHub; reload: () => 
         <div className="empty-state">Loading the squad…</div>
       ) : (
         <>
-          <div className="squad-count">
-            <b>Squad {picked.length} of {squad.size}</b>
-            <span className="muted">Riders sorted by how well the race suits them. Click a rider to pick or drop him.</span>
-          </div>
-          <PromisesFor hub={hub} eventId={next.id} picked={picked} riders={squad.riders} />
+          {squad.championship ? (
+            <div className="squad-count">
+              <b>{picked.length ? `${picked.length} of our riders called up` : 'None of our riders called up'}</b>
+              <span className="muted">
+                {next.category === 'worlds'
+                  ? 'National teams: the best eight nations by their riders\' points this year send eight riders, the next seven six, then four, two and one, picked for the course.'
+                  : 'One race in every nation with at least three riders in the peloton, ridden in trade teams. The winners wear their national jersey for a year.'}
+              </span>
+            </div>
+          ) : (
+            <>
+              <div className="squad-count">
+                <b>Squad {picked.length} of {squad.size}</b>
+                <span className="muted">Riders sorted by how well the race suits them. Click a rider to pick or drop him.</span>
+              </div>
+              <PromisesFor hub={hub} eventId={next.id} picked={picked} riders={squad.riders} />
+            </>
+          )}
           <div className="squad-wrap">
             <table className="squad">
               <thead>
@@ -524,13 +552,13 @@ function NextRace({ hub, reload, onRaced }: { hub: app.SeasonHub; reload: () => 
                     <tr
                       key={r.id}
                       className={`${on ? 'picked' : ''}${r.available ? '' : ' unavailable'}${full && r.available ? ' full' : ''}`}
-                      onClick={() => r.available && toggle(r.id)}
+                      onClick={() => r.available && !squad.championship && toggle(r.id)}
                       aria-selected={on}
                     >
                       <td><span className={`pick-mark${on ? ' on' : ''}`} aria-hidden="true">{on && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>}</span></td>
                       <td className="rider-cell" title={ratingsTitle(r)}>
-                        <RiderLink id={r.id} name={r.name} seasonId={sid} bold />
-                        <small className="sub">{r.age} · {r.specialty}{!r.available && <span className="why"> · {r.why}</span>}</small>
+                        <RiderLink id={r.id} name={r.name} seasonId={sid} bold /> <ChampionJersey title={r.title} />
+                        <small className="sub">{r.age} · {r.specialty}{(!r.available || squad.championship) && r.why && <span className="why"> · {r.why}</span>}</small>
                       </td>
                       <td><FitBar fit={r.fit} /></td>
                       <td className={`num${r.formPct < 98 ? ' warn' : ''}`}>{r.formPct.toFixed(0)}%</td>
@@ -706,7 +734,7 @@ function Team({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<void>
             {roster.map((r) => (
               <tr key={r.id}>
                 <td>
-                  <RiderLink id={r.id} name={r.name} seasonId={sid} bold />
+                  <RiderLink id={r.id} name={r.name} seasonId={sid} bold /> <ChampionJersey title={r.title} />
                   <small className="sub">{r.age} · {r.specialty}{r.scout && <> · <span title={`Projected threshold at 26: ${r.peakLo.toFixed(2)}–${r.peakHi.toFixed(2)} W/kg`}>{r.scout.toLowerCase()} potential</span></>}</small>
                   {r.injury ? (
                     <small className="sub injury">{capitalise(r.injury)}: out until {dayMonth(r.injuredUntil)}</small>
@@ -924,7 +952,9 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
                   <td className="muted">{eventDates(p.event)}</td>
                   <td className={`num${p.formPct < 98 ? ' warn' : ''}`}>{p.formPct.toFixed(0)}%</td>
                   <td>
-                    {p.away && !p.planned ? (
+                    {p.championship ? (
+                      <span className="muted small" title="His nation picks the riders">nation picks</span>
+                    ) : p.away && !p.planned ? (
                       <span className="muted small" title="He's away at a camp then">at {p.away.replace(/^an? /, '')}</span>
                     ) : (
                       <input type="checkbox" checked={p.planned} disabled={saving} title={full ? 'The squad is full: take someone out first' : ''} onChange={() => toggleRide(p.event.id)} />
@@ -932,12 +962,12 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
                   </td>
                   <td><input type="checkbox" checked={p.peak} disabled={saving} onChange={() => togglePeak(p.event.id)} /></td>
                   <td>
-                    <input type="checkbox" checked={p.lead} disabled={saving || !p.planned}
+                    {!p.championship && <input type="checkbox" checked={p.lead} disabled={saving || !p.planned}
                       title={!p.planned ? 'He has to ride it first' : p.leadBy ? `${p.leadBy} leads: this makes him the leader instead` : 'The team rides for him'}
-                      onChange={() => toggleLead(p.event.id, !p.lead)} />
+                      onChange={() => toggleLead(p.event.id, !p.lead)} />}
                     {p.leadBy && !p.lead && <span className="muted small"> {p.leadBy.split(' ').slice(-1)[0]}</span>}
                   </td>
-                  <td className={`num${full ? ' muted' : ''}`}>{p.squad}/{p.size}</td>
+                  <td className={`num${full ? ' muted' : ''}`}>{p.championship ? '—' : `${p.squad}/${p.size}`}</td>
                   <td><input type="checkbox" checked={p.altitude} disabled={saving} onChange={() => toggleCamp(p.event.id, 'altitude', !p.altitude)} /></td>
                   <td><input type="checkbox" checked={p.recon} disabled={saving} onChange={() => toggleCamp(p.event.id, 'recon', !p.recon)} /></td>
                 </tr>
@@ -1296,6 +1326,7 @@ function History({ hub }: { hub: app.SeasonHub }) {
             <option value="monument">Monuments</option>
             <option value="classic">Classics</option>
             <option value="weeklong">Week-long races</option>
+            <option value="worlds">World championships</option>
           </select>
         </div>
         <p className="muted small">Winners in your save, then the real winners before {h.startYear} (in grey) where we have them.</p>

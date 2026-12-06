@@ -105,6 +105,9 @@ func SetLead(db *database.DB, s *model.Season, riderID, eventID int64, on bool) 
 	if e.Done {
 		return fmt.Errorf("%s has been raced", e.Name)
 	}
+	if on && Championship(*e) {
+		return fmt.Errorf("the nations pick their leaders at %s", e.Name)
+	}
 	leads, err := db.ListLeads(s.ID, s.Year)
 	if err != nil {
 		return err

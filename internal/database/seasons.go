@@ -762,3 +762,11 @@ func (db *DB) SetLead(seasonID int64, year int, eventID, riderID int64) error {
 		ON CONFLICT(season_id, event_id) DO UPDATE SET rider_id = excluded.rider_id`, seasonID, eventID, year, riderID)
 	return err
 }
+
+// FillSeasonNationalities gives a season's riders without a nationality
+// the game's (saves made before riders had one).
+func (db *DB) FillSeasonNationalities(seasonID int64) error {
+	_, err := db.Exec(`UPDATE season_riders SET nationality = COALESCE((SELECT r.nationality FROM riders r WHERE r.id = season_riders.rider_id), '')
+		WHERE season_id = ? AND nationality = ''`, seasonID)
+	return err
+}

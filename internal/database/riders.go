@@ -109,7 +109,8 @@ func (db *DB) SetRiderFTPs(ftp map[int64]int) error {
 }
 
 // UpdateRiderRatings updates riders' physical attributes and ratings (not
-// name, team or nationality) by ID, in one transaction.
+// name or team; nationality only where it was missing) by ID, in one
+// transaction.
 func (db *DB) UpdateRiderRatings(riders []model.Rider) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -124,10 +125,11 @@ func (db *DB) UpdateRiderRatings(riders []model.Rider) error {
 		_, err := tx.Exec(`UPDATE riders SET weight_kg = ?, height_cm = ?, ftp_watts = ?,
 			max_sprint_watts = ?, vo2max_watts = ?, cda = ?, climbing_ability = ?, sprint_ability = ?,
 			tt_ability = ?, descending_ability = ?, handling = ?, endurance = ?, recovery = ?,
-			consistency = ?, tactical_awareness = ?, punch = ?, repeatability = ?, age = CASE WHEN ? > 0 THEN ? ELSE age END WHERE id = ?`,
+			consistency = ?, tactical_awareness = ?, punch = ?, repeatability = ?, age = CASE WHEN ? > 0 THEN ? ELSE age END,
+			nationality = CASE WHEN nationality = '' THEN ? ELSE nationality END WHERE id = ?`,
 			r.WeightKg, r.HeightCm, r.FTPWatts, r.MaxSprintWatts, r.VO2MaxWatts, r.CdA,
 			r.ClimbingAbility, r.SprintAbility, r.TTAbility, r.DescendingAbility, r.Handling,
-			r.Endurance, r.Recovery, r.Consistency, r.TacticalAwareness, r.PunchRating(), r.RepeatabilityRating(), r.Age, r.Age, r.ID)
+			r.Endurance, r.Recovery, r.Consistency, r.TacticalAwareness, r.PunchRating(), r.RepeatabilityRating(), r.Age, r.Age, r.Nationality, r.ID)
 		if err != nil {
 			tx.Rollback()
 			return fmt.Errorf("updating rider %d: %w", r.ID, err)

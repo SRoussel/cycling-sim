@@ -13,6 +13,12 @@ import (
 // 2026 UCI WorldTour calendar (English Wikipedia). Not validation
 // references. GP de Montréal is missing: the mod has no file for it.
 
+// The championships' race names.
+const (
+	WorldsName    = "World Championships"
+	NationalsName = "National Championships"
+)
+
 // worldTourClassic is a one-day race seeded under its plain name (the
 // season leaves dated names out), on a template course stretched to the
 // stage file's length until import-stages supplies the profile.
@@ -35,6 +41,12 @@ func worldTourClassics() []worldTourClassic {
 		{"Hamburg Cyclassics", "Flat Sprint Stage (long)", 210.8, d(8, 16), 15},
 		{"Bretagne Classic", "Clasica San Sebastian", 263.1, d(8, 30), 15},
 		{"Grand Prix Cycliste de Quebec", "Amstel Gold Race", 220.6, d(9, 11), 10},
+		// Championships (season mode: national teams at the Worlds, one race
+		// per nation at the nationals). Stand-in courses: the 2026 Worlds
+		// are on a hilly Montreal circuit (no file in the mod), the
+		// nationals on a different course in every country.
+		{NationalsName, "Clasica San Sebastian", 200, d(6, 28), 12},
+		{WorldsName, "Amstel Gold Race", 270, d(9, 27), 10},
 	}
 }
 

@@ -534,6 +534,7 @@ export namespace app {
 	    away: string;
 	    lead: boolean;
 	    leadBy: string;
+	    championship: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new PlanEventInfo(source);
@@ -552,6 +553,7 @@ export namespace app {
 	        this.away = source["away"];
 	        this.lead = source["lead"];
 	        this.leadBy = source["leadBy"];
+	        this.championship = source["championship"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1048,6 +1050,8 @@ export namespace app {
 	    injury: string;
 	    injuredUntil: string;
 	    detrain: number;
+	    title: string;
+	    nation: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SeasonRiderInfo(source);
@@ -1096,6 +1100,8 @@ export namespace app {
 	        this.injury = source["injury"];
 	        this.injuredUntil = source["injuredUntil"];
 	        this.detrain = source["detrain"];
+	        this.title = source["title"];
+	        this.nation = source["nation"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1159,6 +1165,8 @@ export namespace app {
 	    injury: string;
 	    injuredUntil: string;
 	    detrain: number;
+	    title: string;
+	    nation: string;
 	    fit: number;
 	    teamRank: number;
 	    loadPct: number;
@@ -1214,6 +1222,8 @@ export namespace app {
 	        this.injury = source["injury"];
 	        this.injuredUntil = source["injuredUntil"];
 	        this.detrain = source["detrain"];
+	        this.title = source["title"];
+	        this.nation = source["nation"];
 	        this.fit = source["fit"];
 	        this.teamRank = source["teamRank"];
 	        this.loadPct = source["loadPct"];
@@ -1247,6 +1257,7 @@ export namespace app {
 	    riders: SquadRider[];
 	    points: director.PlanPoint[];
 	    race?: RaceInfo;
+	    championship: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SquadInfo(source);
@@ -1259,6 +1270,7 @@ export namespace app {
 	        this.riders = this.convertValues(source["riders"], SquadRider);
 	        this.points = this.convertValues(source["points"], director.PlanPoint);
 	        this.race = this.convertValues(source["race"], RaceInfo);
+	        this.championship = source["championship"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

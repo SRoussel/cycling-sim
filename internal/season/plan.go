@@ -157,7 +157,7 @@ func planYear(db *database.DB, s *model.Season) error {
 	values := Values(db, riders)
 	var todo []model.SeasonEvent
 	for _, e := range events {
-		if !e.Done {
+		if !e.Done && !Championship(e) { // nations pick the championships' riders
 			todo = append(todo, e)
 		}
 	}

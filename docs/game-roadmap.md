@@ -9,7 +9,7 @@ What makes the season mode more fun, ranked by fun × how well it fits what's bu
 5. [x] **Worlds and national championships.** Nationals (one race per nation, trade teams) and Worlds (national teams, quotas by nation points), simulated; the rainbow and national jerseys worn until the next edition; real world champions 2016-2025 on the honour roll.
 6. [ ] **Equipment choices.** (Skipped for now by the user, 2026-12-05: unsure it's fun.) Tyres for cobbles and gravel, a TT bike or a light bike: through Crr and CdA in the physics (season and live races only, not validation).
 7. [x] **Sponsors.** Half the budget is the title sponsor's: its goals (podiums or top-10s, a home result, a Tour result, the star at the Tour) move its half 85-115%; an unhappy sponsor at the end of its three-year contract leaves and a new one pays a quarter less.
-8. [ ] **Staff.** Coach (development), doctor (recovery, injuries), directeurs sportifs (tactics), paid from the budget.
+8. [x] **Staff.** Coach (growth to 25 ±15%, decline from 30 ∓25%), doctor (days out ±25%, illness ±30%), directeur sportif (race knowledge: ±4 Descending and Handling at every race); rated, 50 = an average team's (AI teams unchanged), €110k-€510k a year from the riders' budget, each role changed once a year.
 9. [ ] **Manager career.** Sacked for missing the board's goals; job offers from other teams; a save across teams.
 
 Done: transfer market with competing offers and AI budgets; riders' wishes; history (2026-12-05).

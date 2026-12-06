@@ -279,7 +279,7 @@ func UpdateMarket(db *database.DB, s *model.Season) error {
 		return err
 	}
 	ranks := teamStrength(activeRiders(srs), Values(db, activeRiders(srs)))
-	news, left := decide(s, srs, offers, ranks, s.Date, s.Budget)
+	news, left := decide(s, srs, offers, ranks, s.Date, RiderBudget(db, s))
 	if err := db.SaveSeasonRiders(s.ID, srs); err != nil {
 		return err
 	}

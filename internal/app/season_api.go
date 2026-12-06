@@ -78,7 +78,8 @@ type NewsInfo struct {
 
 type SeasonHub struct {
 	Season        SeasonInfo        `json:"season"`
-	Wages         int               `json:"wages"`
+	Wages         int               `json:"wages"` // riders' and staff's salaries
+	Staff         int               `json:"staff"` // staff's salaries
 	NextCommitted int               `json:"nextCommitted"`
 	OffersOut     int               `json:"offersOut"`  // salaries of the player's open offers (count against the budget)
 	OffersOpen    int               `json:"offersOpen"` // riders with an open offer from the player
@@ -282,17 +283,23 @@ func eventInfo(e model.SeasonEvent) SeasonEventInfo {
 
 // GetSeasonHub is everything the season's main screen shows.
 func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
+	// Load the season under the lock: two hubs opened at once would each
+	// save the setup they did on a stale copy (a budget raise lost).
+	a.seasonMu.Lock()
 	s, err := a.loadSeason(id)
 	if err != nil {
+		a.seasonMu.Unlock()
 		return SeasonHub{}, err
 	}
-	a.seasonMu.Lock()
 	err = season.EnsureChampionships(a.db, s)
 	if err == nil {
 		err = season.EnsureCamps(a.db, s)
 	}
 	if err == nil {
 		err = season.EnsureWishes(a.db, s)
+	}
+	if err == nil {
+		err = season.EnsureStaff(a.db, s)
 	}
 	if err == nil {
 		err = season.EnsureSponsor(a.db, s)
@@ -309,6 +316,9 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 	hub := SeasonHub{Season: seasonInfo(s), Wages: season.WageBill(srs, s.Team), Objectives: []ObjectiveInfo{},
 		Events: []SeasonEventInfo{}, Riders: []StandingRow{}, Teams: []StandingRow{}, News: []NewsInfo{}}
 	hub.NextCommitted, hub.NextRiders = season.NextWageBill(srs, s.Team, s.Year)
+	hub.Staff, _ = season.StaffBill(a.db, s)
+	hub.Wages += hub.Staff
+	hub.NextCommitted += hub.Staff
 	if offers, err := a.db.ListOffers(s.ID); err == nil {
 		for _, o := range offers {
 			if o.Team == s.Team {
@@ -998,4 +1008,71 @@ func (a *App) SetRiderPlan(id, riderID int64, planned, peaks []int64) error {
 		return err
 	}
 	return season.SetRiderPlan(a.db, s, riderID, planned, peaks)
+}
+
+// StaffInfo is a staff member (the player's, or a candidate).
+type StaffInfo struct {
+	Name        string `json:"name"`
+	Nationality string `json:"nationality"`
+	Rating      int    `json:"rating"`
+	Salary      int    `json:"salary"`
+	Hired       int    `json:"hired"`
+}
+
+// StaffRole is one role: who holds it, what he does for the team, and who
+// could take it.
+type StaffRole struct {
+	Role       string      `json:"role"`
+	Title      string      `json:"title"`
+	Current    StaffInfo   `json:"current"`
+	Effect     string      `json:"effect"`  // what the current one does, against an average team's
+	Changed    bool        `json:"changed"` // already changed this year
+	Candidates []StaffInfo `json:"candidates"`
+}
+
+func staffInfo(st model.Staff) StaffInfo {
+	return StaffInfo{Name: st.Name, Nationality: st.Nationality, Rating: st.Rating, Salary: st.Salary, Hired: st.Hired}
+}
+
+// GetSeasonStaff is the player's staff and the candidates for each role.
+func (a *App) GetSeasonStaff(id int64) ([]StaffRole, error) {
+	a.seasonMu.Lock()
+	defer a.seasonMu.Unlock()
+	s, err := a.loadSeason(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := season.EnsureStaff(a.db, s); err != nil {
+		return nil, err
+	}
+	staff, err := a.db.ListStaff(s.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := []StaffRole{}
+	for _, role := range season.StaffRoles {
+		cands, err := season.StaffCandidates(a.db, s, role)
+		if err != nil {
+			return nil, err
+		}
+		st := staff[role]
+		r := StaffRole{Role: role, Title: season.StaffName(role), Current: staffInfo(st), Effect: season.StaffEffect(role, st.Rating),
+			Changed: st.Hired == s.Year, Candidates: []StaffInfo{}}
+		for _, c := range cands {
+			r.Candidates = append(r.Candidates, staffInfo(c))
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// HireSeasonStaff takes on a candidate; returns why not, if not ("" when hired).
+func (a *App) HireSeasonStaff(id int64, role, name string) (string, error) {
+	a.seasonMu.Lock()
+	defer a.seasonMu.Unlock()
+	s, err := a.loadSeason(id)
+	if err != nil {
+		return "", err
+	}
+	return season.HireStaff(a.db, s, role, name)
 }

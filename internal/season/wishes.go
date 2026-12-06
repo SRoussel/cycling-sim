@@ -294,8 +294,8 @@ func RespondWish(db *database.DB, s *model.Season, wishID int64, choice string) 
 	var msg string
 	switch {
 	case w.Kind == model.WishRaise && choice == "promise":
-		if WageBill(srs, s.Team)-r.Salary+w.Amount > s.Budget {
-			return fmt.Sprintf("Over budget: a raise to %s would take the wage bill past %s.", Money(w.Amount), Money(s.Budget)), nil
+		if budget := RiderBudget(db, s); WageBill(srs, s.Team)-r.Salary+w.Amount > budget {
+			return fmt.Sprintf("Over budget: a raise to %s would take the riders' wages past %s (after staff).", Money(w.Amount), Money(budget)), nil
 		}
 		msg = fmt.Sprintf("%s's salary goes from %s to %s.", r.Name, Money(r.Salary), Money(w.Amount))
 		r.Salary = w.Amount

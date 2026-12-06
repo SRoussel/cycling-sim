@@ -46,6 +46,8 @@ export function GetSeasonRoster(arg1:number):Promise<Array<app.SeasonRiderInfo>>
 
 export function GetSeasonSquad(arg1:number,arg2:number):Promise<app.SquadInfo>;
 
+export function GetSeasonStaff(arg1:number):Promise<Array<app.StaffRole>>;
+
 export function GetStageRaceStages(arg1:number):Promise<Array<app.StageRaceStageInfo>>;
 
 export function GetStageRaces():Promise<Array<app.StageRaceInfo>>;
@@ -53,6 +55,8 @@ export function GetStageRaces():Promise<Array<app.StageRaceInfo>>;
 export function GetTeamNames():Promise<Array<string>>;
 
 export function GetYouthStandings(arg1:number,arg2:number):Promise<Array<app.YouthStanding>>;
+
+export function HireSeasonStaff(arg1:number,arg2:string,arg3:string):Promise<string>;
 
 export function IsDatabaseSeeded():Promise<boolean>;
 

@@ -77,6 +77,9 @@ func New(db *database.DB, team, name string) (*model.Season, error) {
 	if err := setObjectives(db, s); err != nil {
 		return nil, err
 	}
+	if err := EnsureStaff(db, s); err != nil {
+		return nil, err
+	}
 	if err := EnsureSponsor(db, s); err != nil {
 		return nil, err
 	}

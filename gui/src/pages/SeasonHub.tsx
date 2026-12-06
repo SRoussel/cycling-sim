@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import * as App from '../api'
 import { director, app } from '../api'
@@ -133,7 +133,7 @@ function SeasonHub() {
       {tab === 'team' && <Team hub={hub} reload={reload} />}
       {tab === 'standings' && <Standings hub={hub} />}
       {tab === 'contracts' && <Contracts hub={hub} reload={reload} />}
-      {tab === 'finances' && <Finances hub={hub} openTab={setTab} />}
+      {tab === 'finances' && <Finances hub={hub} openTab={setTab} reload={reload} />}
       {tab === 'history' && <History hub={hub} />}
     </div>
   )
@@ -794,7 +794,7 @@ function Team({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<void>
 
 /** The money: this year's budget and wages, next year's commitments and
  * the board's budget, every rider's salary and contract. */
-function Finances({ hub, openTab }: { hub: app.SeasonHub; openTab: (t: Tab) => void }) {
+function Finances({ hub, openTab, reload }: { hub: app.SeasonHub; openTab: (t: Tab) => void; reload: () => Promise<void> }) {
   const s = hub.season
   const offseason = s.phase === 'offseason'
   const [roster, setRoster] = useState<app.SeasonRiderInfo[]>([])
@@ -822,7 +822,7 @@ function Finances({ hub, openTab }: { hub: app.SeasonHub; openTab: (t: Tab) => v
           <h2>{offseason ? `${year} (starting)` : `This year, ${year}`}</h2>
           {line('Wage budget', money(s.budget), 'what you may spend on salaries')}
           {line('From the sponsor', money(s.sponsor), `the title sponsor's part, under contract to ${s.sponsorUntil}; the board gives the rest`)}
-          {line('Wages', money(hub.wages), `${hub.roster} riders under contract now`, hub.wages > s.budget)}
+          {line('Wages', money(hub.wages), `${hub.roster} riders under contract now, and ${money(hub.staff)} for the staff`, hub.wages > s.budget)}
           {line('Room', money(room), room < 0 ? 'over budget' : offseason ? 'to sign free agents now' : 'unused this year', room < 0)}
         </section>
         {!offseason && (
@@ -833,7 +833,7 @@ function Finances({ hub, openTab }: { hub: app.SeasonHub; openTab: (t: Tab) => v
             {line("Sponsor's part", money(hub.projectedSponsor), hub.sponsorLeaves
               ? `${Math.round(hub.satisfaction)}% satisfied and its contract ends: it would leave, a new sponsor pays a quarter less`
               : `${Math.round(hub.satisfaction)}% satisfied: 85% of this year's at none, 115% at full${s.sponsorUntil === year ? '; it renews at 50% or more' : ''}`, hub.sponsorLeaves)}
-            {line('Committed', money(hub.nextCommitted), `${hub.nextRiders} riders under contract or signed for ${year + 1}`, hub.nextCommitted > nextBudget)}
+            {line('Committed', money(hub.nextCommitted), `${hub.nextRiders} riders under contract or signed for ${year + 1}, and the staff`, hub.nextCommitted > nextBudget)}
             {line('Room to sign', money(nextRoom), nextRoom < 0 ? 'over the projected budget' : `for renewals and signings (${expiring.length} of your riders still to renew)`, nextRoom < 0)}
             <div className="actions">
               <button className="secondary" onClick={() => openTab('contracts')}>Contracts and transfers</button>
@@ -841,6 +841,7 @@ function Finances({ hub, openTab }: { hub: app.SeasonHub; openTab: (t: Tab) => v
           </section>
         )}
       </div>
+      <Staff seasonId={s.id} reload={reload} />
       <section className="card">
         <h2>Salaries</h2>
         <table className="roster">
@@ -874,6 +875,74 @@ function Finances({ hub, openTab }: { hub: app.SeasonHub; openTab: (t: Tab) => v
 }
 
 /** One rider's races to come: which he rides and which he peaks for. */
+/** The coach, the doctor and the directeur sportif: who holds each role, what
+ *  he does for the team, and who could take it (once a year per role). */
+function Staff({ seasonId, reload }: { seasonId: number; reload: () => Promise<void> }) {
+  const [roles, setRoles] = useState<app.StaffRole[]>([])
+  const [open, setOpen] = useState('')
+  const [msg, setMsg] = useState('')
+  const load = () => App.GetSeasonStaff(seasonId).then(setRoles)
+  useEffect(() => {
+    load()
+  }, [seasonId])
+  const hire = async (role: string, name: string) => {
+    const why = await App.HireSeasonStaff(seasonId, role, name)
+    setMsg(why)
+    if (!why) {
+      setOpen('')
+      await load()
+      await reload()
+    }
+  }
+  return (
+    <section className="card">
+      <h2>Staff</h2>
+      <p className="muted small">Paid from the same budget as the riders. A rating of 50 is what an average team has. Each role can change once a year.</p>
+      {msg && <p className="warn small">{msg}</p>}
+      <table className="roster staff">
+        <thead>
+          <tr>
+            <th>Role</th>
+            <th>Name</th>
+            <th className="num">Rating</th>
+            <th className="num">Salary</th>
+            <th>Effect</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {roles.map((r) => (
+            <Fragment key={r.role}>
+              <tr>
+                <td>{r.title}</td>
+                <td>{r.current.name}<small className="sub">{r.current.nationality}</small></td>
+                <td className="num">{r.current.rating}</td>
+                <td className="num">{money(r.current.salary)}</td>
+                <td className="muted">{r.effect}</td>
+                <td className="num">
+                  {r.changed
+                    ? <span className="muted small">changed this year</span>
+                    : <button className="secondary" onClick={() => { setMsg(''); setOpen(open === r.role ? '' : r.role) }}>{open === r.role ? 'Close' : 'Replace'}</button>}
+                </td>
+              </tr>
+              {open === r.role && r.candidates.map((c) => (
+                <tr key={c.name} className="candidate">
+                  <td />
+                  <td>{c.name}<small className="sub">{c.nationality}</small></td>
+                  <td className="num">{c.rating}</td>
+                  <td className="num">{money(c.salary)}</td>
+                  <td className="muted">{c.rating > r.current.rating ? 'better' : c.rating < r.current.rating ? 'worse' : 'the same'}, {c.salary >= r.current.salary ? '+' : '−'}{money(Math.abs(c.salary - r.current.salary))} a year</td>
+                  <td className="num"><button className="primary" onClick={() => hire(r.role, c.name)}>Hire</button></td>
+                </tr>
+              ))}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
 function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; riderId: number; onClose: () => void }) {
   const [plan, setPlan] = useState<app.RiderPlanInfo | null>(null)
   const [error, setError] = useState('')

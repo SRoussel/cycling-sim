@@ -144,6 +144,10 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 		return nil, err
 	}
 	camps := campsBy(allCamps)
+	levels, err := staffLevels(db, s)
+	if err != nil {
+		return nil, err
+	}
 	picked := idSet(picks)
 	days := e.Start.Sub(s.Date).Hours() / 24
 	var field, mine, spare []model.Rider
@@ -160,6 +164,9 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 			continue
 		}
 		r := atEvent(sr, days, e, camps[sr.ID])
+		if sr.Team == s.Team {
+			r = withDS(r, levels[model.StaffDS])
+		}
 		switch {
 		case sr.Team != s.Team:
 			if planned[sr.ID] {
@@ -430,7 +437,11 @@ func finish(db *database.DB, p *Prepared, results []model.SeasonResult) error {
 	if err != nil {
 		return err
 	}
-	wishNews = append(wishNews, applyInjuries(p, srs, p.Season.Date)...)
+	levels, err := staffLevels(db, p.Season)
+	if err != nil {
+		return err
+	}
+	wishNews = append(wishNews, applyInjuries(p, srs, p.Season.Date, levels[model.StaffDoctor])...)
 	if err := db.SaveSeasonRiders(p.Season.ID, srs); err != nil {
 		return err
 	}

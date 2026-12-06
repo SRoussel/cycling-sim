@@ -940,3 +940,5 @@ table.standings td:not(.num):not(.pos) { white-space: normal; }
 }
 .badge.worlds::before { background: conic-gradient(#1d6fd1 0 20%, #e63946 0 40%, #222 0 60%, #f4d03f 0 80%, #2a9d4a 0); }
 .badge.nationals::before { background: #9aa3ad; }
+
+.roster.staff tr.candidate td { background: var(--color-surface-2); }

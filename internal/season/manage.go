@@ -492,8 +492,8 @@ func Offer(db *database.DB, s *model.Season, riderID int64, salary, years int) (
 	if count+1 > MaxRoster {
 		return no("The roster is full (%d riders, open offers included).", MaxRoster)
 	}
-	if bill+salary > s.Budget {
-		return no("Over budget: %s committed of %s, open offers included.", Money(bill), Money(s.Budget))
+	if budget := RiderBudget(db, s); bill+salary > budget {
+		return no("Over budget: %s committed of %s for riders (after staff), open offers included.", Money(bill), Money(budget))
 	}
 	// Rival offers: the rider weighs them.
 	var rivals []model.Offer

@@ -229,3 +229,22 @@ type Camp struct {
 	Start    time.Time
 	End      time.Time
 }
+
+// Staff roles.
+const (
+	StaffCoach  = "coach"  // development and ageing
+	StaffDoctor = "doctor" // injuries and illness
+	StaffDS     = "ds"     // directeur sportif: race knowledge
+)
+
+// Staff is one of the player's staff: a rating (50 is an average team's)
+// and a salary paid from the budget; Hired: the year he was taken on.
+type Staff struct {
+	SeasonID    int64
+	Role        string
+	Name        string
+	Nationality string
+	Rating      int
+	Salary      int
+	Hired       int
+}

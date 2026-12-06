@@ -65,12 +65,15 @@ func DetrainAt(sr model.SeasonRider, at time.Time) float64 {
 
 // hurt puts a rider out from a day with an injury drawn from kinds; it
 // returns the injury and the day he's back.
-func hurt(sr *model.SeasonRider, kinds []injury, from time.Time, rng *rand.Rand) (string, time.Time) {
+//
+// care scales the days out and the form lost (the player's doctor; 1 for
+// an average team's).
+func hurt(sr *model.SeasonRider, kinds []injury, from time.Time, rng *rand.Rand, care float64) (string, time.Time) {
 	k := kinds[rng.Intn(len(kinds))]
-	days := k.lo + rng.Intn(k.hi-k.lo+1)
+	days := max(1, int(math.Round(float64(k.lo+rng.Intn(k.hi-k.lo+1))*care)))
 	until := from.AddDate(0, 0, days)
 	if until.After(sr.InjuredUntil) {
-		sr.Detrain = math.Min(detrainMax, DetrainAt(*sr, from)+detrainPerDay*float64(days))
+		sr.Detrain = math.Min(detrainMax, DetrainAt(*sr, from)+detrainPerDay*float64(days)*care)
 		sr.InjuredUntil, sr.Injury = until, k.what
 	}
 	if days >= 14 {
@@ -81,8 +84,9 @@ func hurt(sr *model.SeasonRider, kinds []injury, from time.Time, rng *rand.Rand)
 
 // applyInjuries hurts the riders who crashed in the event (crashes: rider ->
 // crashed out) and makes riders ill over the days since the last event.
-// Changes srs; returns the news.
-func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time) []model.NewsItem {
+// doctor: the player's doctor's level (see StaffLevel). Changes srs;
+// returns the news.
+func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time, doctor float64) []model.NewsItem {
 	s := p.Season
 	rng := rand.New(rand.NewSource(s.ID*7_919_003 + p.Event.ID*104_729 + int64(s.Year)))
 	end := p.Event.End
@@ -94,6 +98,12 @@ func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time) []mode
 		}
 	}
 	back := func(t time.Time) string { return t.Format("2 January") }
+	care := func(sr *model.SeasonRider) float64 {
+		if sr.Team == s.Team {
+			return 1 - doctorDays*doctor
+		}
+		return 1
+	}
 	for i := range srs {
 		sr := &srs[i]
 		c, crashed := p.crashes[sr.ID]
@@ -107,14 +117,14 @@ func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time) []mode
 			case x < 0.6:
 				kinds = moderateInjuries
 			}
-			what, until := hurt(sr, kinds, c.day, rng)
+			what, until := hurt(sr, kinds, c.day, rng, care(sr))
 			if until.After(end) {
 				say(*sr, "%s crashed out of %s with %s: out until %s.", sr.Name, p.Event.Name, what, back(until))
 			} else {
 				say(*sr, "%s crashed out of %s with %s.", sr.Name, p.Event.Name, what)
 			}
 		case c.hurt:
-			what, until := hurt(sr, minorInjuries, c.day, rng)
+			what, until := hurt(sr, minorInjuries, c.day, rng, care(sr))
 			if sr.Team == s.Team && until.After(end) {
 				say(*sr, "%s crashed at %s and rode on, but has %s: out until %s.", sr.Name, p.Event.Name, what, back(until))
 			}
@@ -127,11 +137,15 @@ func applyInjuries(p *Prepared, srs []model.SeasonRider, since time.Time) []mode
 		chance := 1 - math.Exp(-illnessPerYear*days/365)
 		for i := range srs {
 			sr := &srs[i]
-			if sr.Retired || sr.Team == "" || sr.Prospect || Unavailable(*sr, end) || rng.Float64() >= chance {
+			ch := chance
+			if sr.Team == s.Team {
+				ch *= 1 - doctorIllness*doctor
+			}
+			if sr.Retired || sr.Team == "" || sr.Prospect || Unavailable(*sr, end) || rng.Float64() >= ch {
 				continue
 			}
 			start := since.AddDate(0, 0, rng.Intn(int(days)+1))
-			what, until := hurt(sr, illnesses, start, rng)
+			what, until := hurt(sr, illnesses, start, rng, care(sr))
 			if until.After(end) && sr.Team == s.Team {
 				say(*sr, "%s is ill (%s): out until %s.", sr.Name, what, back(until))
 			}

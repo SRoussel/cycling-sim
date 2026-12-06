@@ -164,7 +164,7 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 			news = append(news, openMarket(s, srs, mv, ranks, &offers, rngFor(s, 6), date)...)
 			s.MarketYear = s.Year
 		}
-		decided, _ := decide(s, srs, offers, ranks, date.AddDate(1, 0, 0), s.Budget)
+		decided, _ := decide(s, srs, offers, ranks, date.AddDate(1, 0, 0), RiderBudget(db, s))
 		news = append(news, decided...)
 		if err := db.SaveOffers(s.ID, nil); err != nil {
 			return nil, err
@@ -204,6 +204,10 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	}
 
 	// 4. Retirements, then ageing (young riders grow by their year's racing).
+	levels, err := staffLevels(db, s)
+	if err != nil {
+		return nil, err
+	}
 	devs, err := Developments(db, s, srs)
 	if err != nil {
 		return nil, err
@@ -233,7 +237,11 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 			dev.Factor = 1
 		}
 		before := sr.FTPWatts
-		develop(sr, rng, dev.Factor)
+		grow, decline := 1.0, 1.0
+		if sr.Team == s.Team {
+			grow, decline = coachFactors(levels[model.StaffCoach])
+		}
+		develop(sr, rng, dev.Factor*grow, decline)
 		if young && sr.Team == s.Team && sr.Age <= devMaxAge {
 			say(true, "%s (%d): threshold %+.1f%% (%s).", sr.Name, sr.Age, 100*(float64(sr.FTPWatts)/float64(before)-1), dev.Summary())
 		}
@@ -266,11 +274,13 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 // develop ages a rider a year: his threshold, VO2max and sprint power change
 // with his age (growth scaled by his potential and by grow, his year's
 // racing: devFactor), with a little chance.
-func develop(sr *model.SeasonRider, rng *rand.Rand, grow float64) {
+func develop(sr *model.SeasonRider, rng *rand.Rand, grow, decline float64) {
 	sr.Age++
 	ch := ageChange(sr.Age)
 	if ch > 0 {
 		ch *= sr.Potential * grow
+	} else {
+		ch *= decline
 	}
 	ch += rng.NormFloat64() * 0.007
 	sprint := ch

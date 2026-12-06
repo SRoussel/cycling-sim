@@ -151,6 +151,17 @@ CREATE TABLE IF NOT EXISTS season_camps (
 	FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS season_staff (
+	season_id INTEGER NOT NULL,
+	role TEXT NOT NULL,
+	name TEXT NOT NULL,
+	nationality TEXT NOT NULL DEFAULT '',
+	rating INTEGER NOT NULL,
+	salary INTEGER NOT NULL,
+	hired INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (season_id, role)
+);
+
 CREATE TABLE IF NOT EXISTS season_leads (
 	season_id INTEGER NOT NULL,
 	event_id INTEGER NOT NULL,
@@ -257,6 +268,7 @@ func (db *DB) DeleteSeason(id int64) error {
 		`DELETE FROM season_wishes WHERE season_id = ?`,
 		`DELETE FROM season_camps WHERE season_id = ?`,
 		`DELETE FROM season_leads WHERE season_id = ?`,
+		`DELETE FROM season_staff WHERE season_id = ?`,
 		`DELETE FROM season_events WHERE season_id = ?`,
 		`DELETE FROM season_riders WHERE season_id = ?`,
 		`DELETE FROM seasons WHERE id = ?`,
@@ -775,5 +787,32 @@ func (db *DB) SetLead(seasonID int64, year int, eventID, riderID int64) error {
 func (db *DB) FillSeasonNationalities(seasonID int64) error {
 	_, err := db.Exec(`UPDATE season_riders SET nationality = COALESCE((SELECT r.nationality FROM riders r WHERE r.id = season_riders.rider_id), '')
 		WHERE season_id = ? AND nationality = ''`, seasonID)
+	return err
+}
+
+// ListStaff returns the player's staff: role -> staff member.
+func (db *DB) ListStaff(seasonID int64) (map[string]model.Staff, error) {
+	rows, err := db.Query(`SELECT role, name, nationality, rating, salary, hired FROM season_staff WHERE season_id = ?`, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]model.Staff{}
+	for rows.Next() {
+		st := model.Staff{SeasonID: seasonID}
+		if err := rows.Scan(&st.Role, &st.Name, &st.Nationality, &st.Rating, &st.Salary, &st.Hired); err != nil {
+			return nil, err
+		}
+		out[st.Role] = st
+	}
+	return out, rows.Err()
+}
+
+// SetStaff puts a staff member in his role (replacing whoever held it).
+func (db *DB) SetStaff(st model.Staff) error {
+	_, err := db.Exec(`INSERT INTO season_staff (season_id, role, name, nationality, rating, salary, hired) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(season_id, role) DO UPDATE SET name = excluded.name, nationality = excluded.nationality,
+		rating = excluded.rating, salary = excluded.salary, hired = excluded.hired`,
+		st.SeasonID, st.Role, st.Name, st.Nationality, st.Rating, st.Salary, st.Hired)
 	return err
 }

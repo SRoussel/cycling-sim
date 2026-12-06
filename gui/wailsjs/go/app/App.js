@@ -86,6 +86,10 @@ export function GetSeasonSquad(arg1, arg2) {
   return window['go']['app']['App']['GetSeasonSquad'](arg1, arg2);
 }
 
+export function GetSeasonStaff(arg1) {
+  return window['go']['app']['App']['GetSeasonStaff'](arg1);
+}
+
 export function GetStageRaceStages(arg1) {
   return window['go']['app']['App']['GetStageRaceStages'](arg1);
 }
@@ -100,6 +104,10 @@ export function GetTeamNames() {
 
 export function GetYouthStandings(arg1, arg2) {
   return window['go']['app']['App']['GetYouthStandings'](arg1, arg2);
+}
+
+export function HireSeasonStaff(arg1, arg2, arg3) {
+  return window['go']['app']['App']['HireSeasonStaff'](arg1, arg2, arg3);
 }
 
 export function IsDatabaseSeeded() {

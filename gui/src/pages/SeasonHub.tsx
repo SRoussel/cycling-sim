@@ -192,6 +192,7 @@ function Overview({ hub, reload, openTab, justRaced, onRaced }: {
             </div>
           </section>
         )}
+        {offseason && (hub.sacked || hub.jobs.length > 0) && <JobOffers hub={hub} reload={reload} />}
         {offseason && (
           <section className="card next-race">
             <h2>Transfer window</h2>
@@ -205,7 +206,7 @@ function Overview({ hub, reload, openTab, justRaced, onRaced }: {
             )}
             <div className="actions">
               <button className="secondary" onClick={() => openTab('contracts')}>Free agents</button>
-              <button className="primary" onClick={startYear} disabled={busy}>{busy ? 'Starting…' : `Start ${s.year}`}</button>
+              <button className="primary" onClick={startYear} disabled={busy || hub.sacked} title={hub.sacked ? 'Take one of the jobs offered first' : undefined}>{busy ? 'Starting…' : `Start ${s.year}`}</button>
             </div>
           </section>
         )}
@@ -425,6 +426,60 @@ function Objectives({ hub, sponsor }: { hub: app.SeasonHub; sponsor?: boolean })
       <div className="confidence" title={sponsor ? 'Sponsor satisfaction' : 'Board confidence'}>
         <i style={{ width: `${level}%` }} className={level < 35 ? 'low' : ''} />
       </div>
+      {!sponsor && (
+        <p className={`small job ${hub.jobSecurity === 'safe' ? 'muted' : 'warn'}`}>
+          Your job: {hub.jobSecurity === 'at risk' ? 'at risk. As things stand the board would sack you at the year\'s end' : hub.jobSecurity === 'under pressure' ? 'under pressure after a poor year. Another one (below 35%) and the board sacks you' : 'safe'}.
+          {' '}Reputation {Math.round(hub.reputation)}.
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** Teams offering the player their job (in the off-season); after a
+ *  sacking he must take one before the year starts. */
+function JobOffers({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  const accept = async (team: string) => {
+    setBusy(team)
+    setErr('')
+    try {
+      await App.AcceptSeasonJob(hub.season.id, team)
+      await reload()
+    } catch (e) {
+      setErr(String(e))
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <section className="card next-race">
+      <h2>{hub.sacked ? 'You have been sacked' : 'Other teams want you'}</h2>
+      <p className="muted">
+        {hub.sacked
+          ? `The board of ${hub.season.team} has let you go. Take one of these jobs before the ${hub.season.year} season starts.`
+          : `Take one of these jobs for ${hub.season.year}, or stay with ${hub.season.team}: offers you don't take lapse when the season starts.`}
+        {' '}Your reputation: {Math.round(hub.reputation)}. Moving, you take over the team's riders, budget, sponsor and staff.
+      </p>
+      {err && <p className="warn small">{err}</p>}
+      <table className="roster">
+        <thead>
+          <tr><th>Team</th><th className="num">Strength</th><th className="num">Riders</th><th className="num">Budget</th><th>The board would want</th><th /></tr>
+        </thead>
+        <tbody>
+          {hub.jobs.map((j) => (
+            <tr key={j.team}>
+              <td><i className="team-bar" style={{ background: teamColor(j.team) }} />{j.team}</td>
+              <td className="num">{ordinal(j.rank)}</td>
+              <td className="num">{j.riders}</td>
+              <td className="num">{money(j.budget)}</td>
+              <td className="muted">top {j.expected} in the team ranking</td>
+              <td className="num"><button className="primary" disabled={!!busy} onClick={() => accept(j.team)}>{busy === j.team ? 'Moving…' : 'Take the job'}</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   )
 }
@@ -1340,15 +1395,16 @@ function History({ hub }: { hub: app.SeasonHub }) {
   return (
     <div className="history">
       <section className="card">
-        <h2>{hub.season.team}, year by year</h2>
+        <h2>Your career, year by year</h2>
         <table className="roster history-years">
           <thead>
-            <tr><th>Year</th><th className="num">Team ranking</th><th className="num">Points</th><th className="num">Wins</th><th>Best result</th></tr>
+            <tr><th>Year</th><th>Team</th><th className="num">Team ranking</th><th className="num">Points</th><th className="num">Wins</th><th>Best result</th></tr>
           </thead>
           <tbody>
             {h.years.map((y) => (
               <tr key={y.year}>
                 <td><b>{y.year}</b>{!y.done && <span className="muted"> (so far)</span>}</td>
+                <td><i className="team-bar" style={{ background: teamColor(y.team) }} />{y.team}{y.outcome && y.outcome !== 'stayed' && <small className="sub">{y.outcome}</small>}</td>
                 <td className="num">{y.teamRank ? `${y.teamRank} of ${y.teams}` : '—'}</td>
                 <td className="num">{y.points}</td>
                 <td className="num">{y.wins}</td>

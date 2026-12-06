@@ -140,6 +140,8 @@ export namespace app {
 	}
 	export class YearInfo {
 	    year: number;
+	    team: string;
+	    outcome: string;
 	    teamRank: number;
 	    teams: number;
 	    points: number;
@@ -155,6 +157,8 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.year = source["year"];
+	        this.team = source["team"];
+	        this.outcome = source["outcome"];
 	        this.teamRank = source["teamRank"];
 	        this.teams = source["teams"];
 	        this.points = source["points"];
@@ -375,6 +379,26 @@ export namespace app {
 		    }
 		    return a;
 		}
+	}
+	export class JobInfo {
+	    team: string;
+	    rank: number;
+	    budget: number;
+	    riders: number;
+	    expected: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new JobInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.team = source["team"];
+	        this.rank = source["rank"];
+	        this.budget = source["budget"];
+	        this.riders = source["riders"];
+	        this.expected = source["expected"];
+	    }
 	}
 	export class MarketOffer {
 	    team: string;
@@ -946,6 +970,10 @@ export namespace app {
 	    satisfaction: number;
 	    projectedSponsor: number;
 	    sponsorLeaves: boolean;
+	    reputation: number;
+	    jobSecurity: string;
+	    sacked: boolean;
+	    jobs: JobInfo[];
 	
 	    static createFrom(source: any = {}) {
 	        return new SeasonHub(source);
@@ -975,6 +1003,10 @@ export namespace app {
 	        this.satisfaction = source["satisfaction"];
 	        this.projectedSponsor = source["projectedSponsor"];
 	        this.sponsorLeaves = source["sponsorLeaves"];
+	        this.reputation = source["reputation"];
+	        this.jobSecurity = source["jobSecurity"];
+	        this.sacked = source["sacked"];
+	        this.jobs = this.convertValues(source["jobs"], JobInfo);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

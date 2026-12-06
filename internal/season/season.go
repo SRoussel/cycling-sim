@@ -80,6 +80,9 @@ func New(db *database.DB, team, name string) (*model.Season, error) {
 	if err := EnsureStaff(db, s); err != nil {
 		return nil, err
 	}
+	if err := EnsureReputation(db, s); err != nil {
+		return nil, err
+	}
 	if err := EnsureSponsor(db, s); err != nil {
 		return nil, err
 	}

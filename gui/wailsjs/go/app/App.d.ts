@@ -4,6 +4,8 @@ import {app} from '../models';
 import {director} from '../models';
 import {simulation} from '../models';
 
+export function AcceptSeasonJob(arg1:number,arg2:string):Promise<void>;
+
 export function AutoRenewContracts(arg1:number):Promise<Array<string>>;
 
 export function ClearDatabase():Promise<string>;

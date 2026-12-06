@@ -106,6 +106,22 @@ type SeasonHub struct {
 	Satisfaction     float64 `json:"satisfaction"`
 	ProjectedSponsor int     `json:"projectedSponsor"`
 	SponsorLeaves    bool    `json:"sponsorLeaves"`
+	// The manager: his reputation, how safe his job is this year (safe,
+	// under pressure, at risk), whether he's been sacked, and the teams
+	// offering him their job (in the off-season).
+	Reputation  float64   `json:"reputation"`
+	JobSecurity string    `json:"jobSecurity"`
+	Sacked      bool      `json:"sacked"`
+	Jobs        []JobInfo `json:"jobs"`
+}
+
+// JobInfo is a team offering the player its job.
+type JobInfo struct {
+	Team     string `json:"team"`
+	Rank     int    `json:"rank"`     // its strength rank
+	Budget   int    `json:"budget"`   // about what its budget would be
+	Riders   int    `json:"riders"`   // under contract for the year
+	Expected int    `json:"expected"` // the board's team-ranking target
 }
 
 type SeasonRiderInfo struct {
@@ -302,6 +318,9 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 		err = season.EnsureStaff(a.db, s)
 	}
 	if err == nil {
+		err = season.EnsureReputation(a.db, s)
+	}
+	if err == nil {
 		err = season.EnsureSponsor(a.db, s)
 	}
 	a.seasonMu.Unlock()
@@ -317,6 +336,16 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 		Events: []SeasonEventInfo{}, Riders: []StandingRow{}, Teams: []StandingRow{}, News: []NewsInfo{}}
 	hub.NextCommitted, hub.NextRiders = season.NextWageBill(srs, s.Team, s.Year)
 	hub.Staff, _ = season.StaffBill(a.db, s)
+	hub.Reputation, hub.Sacked, hub.Jobs = s.Reputation, s.Sacked, []JobInfo{}
+	if s.Phase == model.PhaseOffseason {
+		jobs, err := season.Jobs(a.db, s, srs)
+		if err != nil {
+			return hub, err
+		}
+		for _, j := range jobs {
+			hub.Jobs = append(hub.Jobs, JobInfo{Team: j.Team, Rank: j.Rank, Budget: j.Budget, Riders: j.Riders, Expected: j.Expected})
+		}
+	}
 	hub.Wages += hub.Staff
 	hub.NextCommitted += hub.Staff
 	if offers, err := a.db.ListOffers(s.ID); err == nil {
@@ -346,6 +375,9 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 		hub.Confidence = season.BoardConfidence(ps)
 		hub.Satisfaction = season.SponsorSatisfaction(ps)
 		hub.ProjectedBudget, hub.ProjectedSponsor, hub.SponsorLeaves = season.ProjectedBudget(s, hub.Confidence, hub.Satisfaction)
+		if hub.JobSecurity, err = season.JobSecurity(a.db, s, hub.Confidence); err != nil {
+			return hub, err
+		}
 	}
 	// In the off-season the calendar is the year just raced (the next one
 	// is drawn up when the year starts).
@@ -1075,4 +1107,15 @@ func (a *App) HireSeasonStaff(id int64, role, name string) (string, error) {
 		return "", err
 	}
 	return season.HireStaff(a.db, s, role, name)
+}
+
+// AcceptSeasonJob moves the player to a team that offered him its job.
+func (a *App) AcceptSeasonJob(id int64, team string) error {
+	a.seasonMu.Lock()
+	defer a.seasonMu.Unlock()
+	s, err := a.loadSeason(id)
+	if err != nil {
+		return err
+	}
+	return season.AcceptJob(a.db, s, team)
 }

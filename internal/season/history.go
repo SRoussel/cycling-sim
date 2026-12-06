@@ -150,6 +150,8 @@ type Record struct {
 // YearRecord is one year of the save: the player's team and the awards.
 type YearRecord struct {
 	Year         int
+	Team         string // the team the player managed
+	Outcome      string // how his year ended: stayed, sacked, left for ...
 	TeamRank     int
 	Teams        int
 	Points, Wins int
@@ -399,6 +401,7 @@ func SeasonHistory(db *database.DB, s *model.Season) (*History, error) {
 
 func yearRecord(db *database.DB, s *model.Season, y int, rows []winRow, rider map[int64]model.SeasonRider, evs []model.SeasonEvent) (YearRecord, error) {
 	yr := YearRecord{Year: y, Done: true}
+	yr.Team, yr.Outcome = managed(db, s, y)
 	for _, e := range evs {
 		yr.Done = yr.Done && e.Done
 	}
@@ -408,14 +411,14 @@ func yearRecord(db *database.DB, s *model.Season, y int, rows []winRow, rider ma
 	}
 	yr.Teams = len(teams)
 	for i, t := range teams {
-		if t.Team == s.Team {
+		if t.Team == yr.Team {
 			yr.TeamRank, yr.Points, yr.Wins = i+1, t.Points, t.Wins
 		}
 	}
 	// The team's best result: the biggest race it won, or its best podium.
 	bestP, bestScore := "", -1.0
 	for _, r := range rows {
-		if r.year != y || r.team != s.Team || r.stage {
+		if r.year != y || r.team != yr.Team || r.stage {
 			continue
 		}
 		sc := Prestige(r.event) / float64(r.position)
@@ -484,8 +487,9 @@ func Awards(db *database.DB, s *model.Season, year int) ([]Award, error) {
 	if len(teams) > 0 {
 		out = append(out, Award{Title: "Team of the year", Team: teams[0].Team, Detail: fmt.Sprintf("%d points, %d wins", teams[0].Points, teams[0].Wins)})
 	}
+	mine, _ := managed(db, s, year)
 	for _, st := range riders {
-		if st.Team == s.Team {
+		if st.Team == mine {
 			out = append(out, award("Your rider of the year", st, pts(st)))
 			break
 		}
@@ -577,4 +581,18 @@ func Palmares(db *database.DB, s *model.Season, riderID int64) ([]PalmaresLine, 
 		return out[i].Event < out[j].Event
 	})
 	return out, nil
+}
+
+// managed is the team the player managed in a year and how his year ended
+// (this year: his team now, no outcome yet).
+func managed(db *database.DB, s *model.Season, year int) (team, outcome string) {
+	career, err := db.ListCareer(s.ID)
+	if err == nil {
+		for _, c := range career {
+			if c.Year == year {
+				return c.Team, c.Outcome
+			}
+		}
+	}
+	return s.Team, ""
 }

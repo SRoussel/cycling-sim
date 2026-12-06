@@ -128,6 +128,8 @@ type AwardInfo struct {
 
 type YearInfo struct {
 	Year       int         `json:"year"`
+	Team       string      `json:"team"`    // the team the player managed
+	Outcome    string      `json:"outcome"` // stayed, sacked, left for ...
 	TeamRank   int         `json:"teamRank"`
 	Teams      int         `json:"teams"`
 	Points     int         `json:"points"`
@@ -172,10 +174,10 @@ func (a *App) GetSeasonHistory(id int64) (HistoryInfo, error) {
 		out.Records = append(out.Records, RecordInfo{Title: r.Title, Holder: r.Holder, RiderID: r.RiderID, Value: r.Value, Detail: r.Detail})
 	}
 	for _, y := range h.Years {
-		yi := YearInfo{Year: y.Year, TeamRank: y.TeamRank, Teams: y.Teams, Points: y.Points, Wins: y.Wins,
+		yi := YearInfo{Year: y.Year, Team: y.Team, Outcome: y.Outcome, TeamRank: y.TeamRank, Teams: y.Teams, Points: y.Points, Wins: y.Wins,
 			BestResult: y.BestResult, Done: y.Done, Awards: []AwardInfo{}}
 		for _, aw := range y.Awards {
-			yi.Awards = append(yi.Awards, AwardInfo{Title: aw.Title, Name: aw.Name, Team: aw.Team, RiderID: aw.RiderID, Detail: aw.Detail, Mine: aw.Team == s.Team})
+			yi.Awards = append(yi.Awards, AwardInfo{Title: aw.Title, Name: aw.Name, Team: aw.Team, RiderID: aw.RiderID, Detail: aw.Detail, Mine: aw.Team == y.Team})
 		}
 		out.Years = append(out.Years, yi)
 	}

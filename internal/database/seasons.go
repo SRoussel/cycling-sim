@@ -26,7 +26,28 @@ CREATE TABLE IF NOT EXISTS seasons (
 	wishes_year INTEGER NOT NULL DEFAULT 0,
 	camps_year INTEGER NOT NULL DEFAULT 0,
 	sponsor INTEGER NOT NULL DEFAULT 0,
-	sponsor_until INTEGER NOT NULL DEFAULT 0
+	sponsor_until INTEGER NOT NULL DEFAULT 0,
+	reputation REAL NOT NULL DEFAULT 0,
+	sacked INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS season_career (
+	season_id INTEGER NOT NULL,
+	year INTEGER NOT NULL,
+	team TEXT NOT NULL,
+	team_rank INTEGER NOT NULL DEFAULT 0,
+	confidence REAL NOT NULL DEFAULT 0,
+	satisfaction REAL NOT NULL DEFAULT 0,
+	reputation REAL NOT NULL DEFAULT 0,
+	outcome TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (season_id, year)
+);
+
+CREATE TABLE IF NOT EXISTS season_jobs (
+	season_id INTEGER NOT NULL,
+	year INTEGER NOT NULL,
+	team TEXT NOT NULL,
+	PRIMARY KEY (season_id, year, team)
 );
 
 CREATE TABLE IF NOT EXISTS season_riders (
@@ -203,8 +224,8 @@ func parseDate(s string) time.Time {
 
 // CreateSeason inserts a season and assigns its ID.
 func (db *DB) CreateSeason(s *model.Season) error {
-	res, err := db.Exec(`INSERT INTO seasons (name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year, wishes_year, camps_year, sponsor, sponsor_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.Name, s.Team, s.Year, s.StartYear, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear, s.WishesYear, s.CampsYear, s.Sponsor, s.SponsorUntil)
+	res, err := db.Exec(`INSERT INTO seasons (name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year, wishes_year, camps_year, sponsor, sponsor_until, reputation, sacked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.Name, s.Team, s.Year, s.StartYear, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear, s.WishesYear, s.CampsYear, s.Sponsor, s.SponsorUntil, s.Reputation, boolInt(s.Sacked))
 	if err != nil {
 		return fmt.Errorf("inserting season: %w", err)
 	}
@@ -214,8 +235,8 @@ func (db *DB) CreateSeason(s *model.Season) error {
 
 // UpdateSeason saves a season's year, date and team.
 func (db *DB) UpdateSeason(s *model.Season) error {
-	_, err := db.Exec(`UPDATE seasons SET name = ?, team = ?, year = ?, date = ?, phase = ?, budget = ?, renewed_year = ?, prospects_year = ?, market_year = ?, wishes_year = ?, camps_year = ?, sponsor = ?, sponsor_until = ? WHERE id = ?`,
-		s.Name, s.Team, s.Year, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear, s.WishesYear, s.CampsYear, s.Sponsor, s.SponsorUntil, s.ID)
+	_, err := db.Exec(`UPDATE seasons SET name = ?, team = ?, year = ?, date = ?, phase = ?, budget = ?, renewed_year = ?, prospects_year = ?, market_year = ?, wishes_year = ?, camps_year = ?, sponsor = ?, sponsor_until = ?, reputation = ?, sacked = ? WHERE id = ?`,
+		s.Name, s.Team, s.Year, s.Date.Format(dateLayout), s.Phase, s.Budget, s.RenewedYear, s.ProspectsYear, s.MarketYear, s.WishesYear, s.CampsYear, s.Sponsor, s.SponsorUntil, s.Reputation, boolInt(s.Sacked), s.ID)
 	return err
 }
 
@@ -223,8 +244,8 @@ func (db *DB) UpdateSeason(s *model.Season) error {
 func (db *DB) GetSeason(id int64) (*model.Season, error) {
 	var s model.Season
 	var date string
-	err := db.QueryRow(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year, wishes_year, camps_year, sponsor, sponsor_until FROM seasons WHERE id = ?`, id).
-		Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear, &s.WishesYear, &s.CampsYear, &s.Sponsor, &s.SponsorUntil)
+	err := db.QueryRow(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year, wishes_year, camps_year, sponsor, sponsor_until, reputation, sacked FROM seasons WHERE id = ?`, id).
+		Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear, &s.WishesYear, &s.CampsYear, &s.Sponsor, &s.SponsorUntil, &s.Reputation, &s.Sacked)
 	if err != nil {
 		return nil, fmt.Errorf("getting season %d: %w", id, err)
 	}
@@ -234,7 +255,7 @@ func (db *DB) GetSeason(id int64) (*model.Season, error) {
 
 // ListSeasons returns every season, newest first.
 func (db *DB) ListSeasons() ([]model.Season, error) {
-	rows, err := db.Query(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year, wishes_year, camps_year, sponsor, sponsor_until FROM seasons ORDER BY id DESC`)
+	rows, err := db.Query(`SELECT id, name, team, year, start_year, date, phase, budget, renewed_year, prospects_year, market_year, wishes_year, camps_year, sponsor, sponsor_until, reputation, sacked FROM seasons ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +264,7 @@ func (db *DB) ListSeasons() ([]model.Season, error) {
 	for rows.Next() {
 		var s model.Season
 		var date string
-		if err := rows.Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear, &s.WishesYear, &s.CampsYear, &s.Sponsor, &s.SponsorUntil); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Team, &s.Year, &s.StartYear, &date, &s.Phase, &s.Budget, &s.RenewedYear, &s.ProspectsYear, &s.MarketYear, &s.WishesYear, &s.CampsYear, &s.Sponsor, &s.SponsorUntil, &s.Reputation, &s.Sacked); err != nil {
 			return nil, err
 		}
 		s.Date = parseDate(date)
@@ -269,6 +290,8 @@ func (db *DB) DeleteSeason(id int64) error {
 		`DELETE FROM season_camps WHERE season_id = ?`,
 		`DELETE FROM season_leads WHERE season_id = ?`,
 		`DELETE FROM season_staff WHERE season_id = ?`,
+		`DELETE FROM season_career WHERE season_id = ?`,
+		`DELETE FROM season_jobs WHERE season_id = ?`,
 		`DELETE FROM season_events WHERE season_id = ?`,
 		`DELETE FROM season_riders WHERE season_id = ?`,
 		`DELETE FROM seasons WHERE id = ?`,
@@ -517,6 +540,8 @@ var seasonMigrations = []string{
 	`ALTER TABLE seasons ADD COLUMN sponsor INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE seasons ADD COLUMN sponsor_until INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE season_objectives ADD COLUMN sponsor INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE seasons ADD COLUMN reputation REAL NOT NULL DEFAULT 0`,
+	`ALTER TABLE seasons ADD COLUMN sacked INTEGER NOT NULL DEFAULT 0`,
 }
 
 func dateOrEmpty(t time.Time) string {
@@ -814,5 +839,76 @@ func (db *DB) SetStaff(st model.Staff) error {
 		ON CONFLICT(season_id, role) DO UPDATE SET name = excluded.name, nationality = excluded.nationality,
 		rating = excluded.rating, salary = excluded.salary, hired = excluded.hired`,
 		st.SeasonID, st.Role, st.Name, st.Nationality, st.Rating, st.Salary, st.Hired)
+	return err
+}
+
+// ListCareer returns the player's years as a manager, oldest first.
+func (db *DB) ListCareer(seasonID int64) ([]model.CareerYear, error) {
+	rows, err := db.Query(`SELECT year, team, team_rank, confidence, satisfaction, reputation, outcome
+		FROM season_career WHERE season_id = ? ORDER BY year`, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.CareerYear
+	for rows.Next() {
+		c := model.CareerYear{SeasonID: seasonID}
+		if err := rows.Scan(&c.Year, &c.Team, &c.TeamRank, &c.Confidence, &c.Satisfaction, &c.Reputation, &c.Outcome); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// SaveCareerYear records (or replaces) a year of the player's career.
+func (db *DB) SaveCareerYear(c model.CareerYear) error {
+	_, err := db.Exec(`INSERT INTO season_career (season_id, year, team, team_rank, confidence, satisfaction, reputation, outcome)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(season_id, year) DO UPDATE SET team = excluded.team,
+		team_rank = excluded.team_rank, confidence = excluded.confidence, satisfaction = excluded.satisfaction,
+		reputation = excluded.reputation, outcome = excluded.outcome`,
+		c.SeasonID, c.Year, c.Team, c.TeamRank, c.Confidence, c.Satisfaction, c.Reputation, c.Outcome)
+	return err
+}
+
+// ListJobs returns the teams offering the player a job for a year.
+func (db *DB) ListJobs(seasonID int64, year int) ([]string, error) {
+	rows, err := db.Query(`SELECT team FROM season_jobs WHERE season_id = ? AND year = ? ORDER BY rowid`, seasonID, year)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// SaveJobs replaces the job offers for a year.
+func (db *DB) SaveJobs(seasonID int64, year int, teams []string) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM season_jobs WHERE season_id = ? AND year = ?`, seasonID, year); err != nil {
+		return err
+	}
+	for _, t := range teams {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO season_jobs (season_id, year, team) VALUES (?, ?, ?)`, seasonID, year, t); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// DeleteStaff removes the player's staff (he has moved to another team).
+func (db *DB) DeleteStaff(seasonID int64) error {
+	_, err := db.Exec(`DELETE FROM season_staff WHERE season_id = ?`, seasonID)
 	return err
 }

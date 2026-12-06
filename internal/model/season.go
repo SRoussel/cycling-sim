@@ -31,6 +31,11 @@ type Season struct {
 	// contract runs to the end of SponsorUntil.
 	Sponsor      int
 	SponsorUntil int
+	// Reputation (0-100): the player's standing as a manager, which decides
+	// which teams want him; Sacked: the board has sacked him and he must
+	// take one of the jobs offered before the next year starts.
+	Reputation float64
+	Sacked     bool
 }
 
 // Wish kinds: what one of the player's riders asks for.
@@ -247,4 +252,18 @@ type Staff struct {
 	Rating      int
 	Salary      int
 	Hired       int
+}
+
+// CareerYear is a year of the player's career: the team he managed, how it
+// went and how it ended (Outcome: "" while racing, then "stayed", "sacked"
+// or "left for <team>").
+type CareerYear struct {
+	SeasonID     int64
+	Year         int
+	Team         string
+	TeamRank     int
+	Confidence   float64
+	Satisfaction float64
+	Reputation   float64
+	Outcome      string
 }

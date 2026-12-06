@@ -96,9 +96,18 @@ func teamStrength(riders []model.Rider, values map[int64]float64) map[string]int
 // and its riders' programmes: a team-ranking place, a number of wins, and up
 // to three goals in the biggest races the team's leaders target.
 func setObjectives(db *database.DB, s *model.Season) error {
-	srs, err := db.ListSeasonRiders(s.ID)
+	objs, err := boardObjectives(db, s)
 	if err != nil {
 		return err
+	}
+	return db.SaveObjectives(s.ID, s.Year, false, objs)
+}
+
+// boardObjectives draws the board's objectives (see setObjectives).
+func boardObjectives(db *database.DB, s *model.Season) ([]model.Objective, error) {
+	srs, err := db.ListSeasonRiders(s.ID)
+	if err != nil {
+		return nil, err
 	}
 	riders := activeRiders(srs)
 	values := Values(db, riders)
@@ -126,11 +135,11 @@ func setObjectives(db *database.DB, s *model.Season) error {
 
 	events, err := db.ListSeasonEvents(s.ID, s.Year)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	entries, err := db.ListSeasonEntries(s.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	byID := map[int64]model.Rider{}
 	for _, r := range riders {
@@ -153,7 +162,7 @@ func setObjectives(db *database.DB, s *model.Season) error {
 		}
 		profiles, err := eventProfiles(db, e)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		place := rankIn(field, gcFits(profiles, field))
 		var r model.Rider
@@ -197,7 +206,7 @@ func setObjectives(db *database.DB, s *model.Season) error {
 	for i := range objs {
 		objs[i].SeasonID, objs[i].Year = s.ID, s.Year
 	}
-	return db.SaveObjectives(s.ID, s.Year, false, objs)
+	return objs, nil
 }
 
 // rankIn turns fit scores into places in a field (1 = best).

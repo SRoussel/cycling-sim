@@ -113,6 +113,9 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		return nil, err
 	}
 	sponsorYearEnd(s, progress, say)
+	if err := careerVerdict(db, s, progress, say); err != nil {
+		return nil, err
+	}
 
 	// 2. AI teams renew the riders they want (normally done at the start
 	// of the year; a season made before that rule does it now).
@@ -264,6 +267,9 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	if err := db.UpdateSeason(s); err != nil {
 		return nil, err
 	}
+	if err := drawJobs(db, s, srs, say); err != nil {
+		return nil, err
+	}
 	say(true, "The transfer window is open: sign free agents before the %d season starts.", s.Year)
 	if err := db.AddNews(news); err != nil {
 		return nil, err
@@ -314,6 +320,12 @@ func potential(rng *rand.Rand) float64 {
 func StartYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	if s.Phase != model.PhaseOffseason {
 		return nil, fmt.Errorf("the %d season is under way", s.Year)
+	}
+	if s.Sacked {
+		return nil, fmt.Errorf("you were sacked: take one of the jobs offered first")
+	}
+	if err := db.SaveJobs(s.ID, s.Year, nil); err != nil { // offers not taken lapse
+		return nil, err
 	}
 	srs, err := db.ListSeasonRiders(s.ID)
 	if err != nil {

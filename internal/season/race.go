@@ -87,6 +87,8 @@ type Prepared struct {
 	Riders []model.Rider
 	OneDay simulation.RaceConfig
 	Stages *service.StageRacePlan
+	// Lead: the player's chosen leader (0: the team decides; see SetLead).
+	Lead int64
 	// crashes: riders who crashed in it, whether they crashed out and on
 	// which day (set when the result is recorded; injuries follow).
 	crashes map[int64]crash
@@ -187,6 +189,15 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 		mine = append(mine, fill...)
 	}
 	p := &Prepared{Season: s, Event: e, Riders: append(field, mine...)}
+	leads, err := db.ListLeads(s.ID, s.Year)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range mine {
+		if r.ID == leads[e.ID] {
+			p.Lead = r.ID
+		}
+	}
 	if e.Kind == model.EventOneDay {
 		race, err := db.GetRace(e.RefID)
 		if err != nil {
@@ -197,7 +208,8 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 			return nil, err
 		}
 		race.Date = e.Start
-		p.OneDay = simulation.RaceConfig{Race: race, Course: course, Riders: p.Riders, FormDate: e.Start, IncidentsEnabled: true}
+		p.OneDay = simulation.RaceConfig{Race: race, Course: course, Riders: p.Riders, FormDate: e.Start, IncidentsEnabled: true,
+			ActionOverrides: p.Overrides()}
 		return p, nil
 	}
 	sr, err := db.GetStageRace(e.RefID)
@@ -296,7 +308,7 @@ func AutoPicks(db *database.DB, s *model.Season, eventID int64) ([]int64, error)
 // records it.
 func Simulate(db *database.DB, p *Prepared, seed int64) error {
 	if p.Stages != nil {
-		out := service.RunStageRace(p.Stages, seed, nil, nil)
+		out := service.RunStageRace(p.Stages, seed, nil, p.Overrides())
 		return RecordStageRace(db, p, out)
 	}
 	cfg := p.OneDay

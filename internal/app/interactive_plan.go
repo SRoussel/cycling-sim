@@ -80,10 +80,13 @@ func (s *interactiveSession) SetPlan(plan RacePlan, points []director.PlanPoint)
 func (s *interactiveSession) LeaderChoice(team string) (int64, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if team != s.controlledTeam || s.plan.LeaderID == 0 {
+	if team != s.controlledTeam {
 		return 0, false
 	}
-	return s.plan.LeaderID, true
+	if s.plan.LeaderID != 0 {
+		return s.plan.LeaderID, true
+	}
+	return s.lead, s.lead != 0
 }
 
 // resolvePlanLocked turns the planned attack into a scheduled command once

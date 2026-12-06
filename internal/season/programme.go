@@ -24,8 +24,12 @@ type PlanEvent struct {
 	// His training camps before it (altitude, recon).
 	Altitude, Recon bool
 	Away            string // the camp he's at during it (empty: none)
-	Squad           int    // riders the team has planned for it
-	Size            int    // squad size
+	// Lead: he leads the team there (the player's choice); LeadBy: the
+	// teammate who does (empty: none chosen).
+	Lead   bool
+	LeadBy string
+	Squad  int // riders the team has planned for it
+	Size   int // squad size
 }
 
 // eventDay is the day of the year a peak for e is centred on (its middle).
@@ -52,10 +56,16 @@ func RiderPlan(db *database.DB, s *model.Season, riderID int64) (*model.SeasonRi
 		return nil, nil, err
 	}
 	ours := map[int64]bool{}
+	names := map[int64]string{}
 	for _, x := range srs {
 		ours[x.ID] = x.Team == s.Team && !x.Retired
+		names[x.ID] = x.Name
 	}
 	allCamps, err := db.ListCamps(s.ID, s.Year)
+	if err != nil {
+		return nil, nil, err
+	}
+	leads, err := db.ListLeads(s.ID, s.Year)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -75,6 +85,11 @@ func RiderPlan(db *database.DB, s *model.Season, riderID int64) (*model.SeasonRi
 		}
 		if c := awayAt(camps, e.Start, e.End); c != nil {
 			p.Away = campName(c.Kind)
+		}
+		if id := leads[e.ID]; id == riderID {
+			p.Lead = true
+		} else if id != 0 {
+			p.LeadBy = names[id]
 		}
 		for _, id := range entries[e.ID] {
 			if ours[id] {
@@ -135,6 +150,10 @@ func SetRiderPlan(db *database.DB, s *model.Season, riderID int64, planned, peak
 		return err
 	}
 	camps := campsBy(allCamps)[riderID]
+	leads, err := db.ListLeads(s.ID, s.Year)
+	if err != nil {
+		return err
+	}
 	var days []float64
 	for _, e := range events {
 		if peak[e.ID] {
@@ -159,6 +178,11 @@ func SetRiderPlan(db *database.DB, s *model.Season, riderID int64, planned, peak
 		}
 		if want[e.ID] == in {
 			continue
+		}
+		if !want[e.ID] && leads[e.ID] == riderID {
+			if err := db.SetLead(s.ID, s.Year, e.ID, 0); err != nil {
+				return err
+			}
 		}
 		if want[e.ID] {
 			if c := awayAt(camps, e.Start, e.End); c != nil {

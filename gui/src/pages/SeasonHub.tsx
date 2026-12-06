@@ -858,11 +858,11 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
     save(planned, peaks.includes(id) ? peaks.filter((x) => x !== id) : [...peaks, id])
   }
   const days = plan.events.filter((e) => e.planned).reduce((a, e) => a + e.event.days, 0)
-  const toggleCamp = async (eventId: number, kind: 'altitude' | 'recon', on: boolean) => {
+  const change = async (call: () => Promise<void>) => {
     setSaving(true)
     setError('')
     try {
-      await App.SetRiderCamp(seasonId, riderId, eventId, kind, on)
+      await call()
       await load()
     } catch (e) {
       const msg = String(e)
@@ -871,6 +871,10 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
       setSaving(false)
     }
   }
+  const toggleCamp = (eventId: number, kind: 'altitude' | 'recon', on: boolean) => change(() => App.SetRiderCamp(seasonId, riderId, eventId, kind, on))
+  const toggleLead = (eventId: number, on: boolean) => change(() => App.SetRiderLead(seasonId, riderId, eventId, on))
+  const dev = plan.development
+  const races = (n: number) => `${n} ${n === 1 ? 'race' : 'races'}`
 
   return (
     <section className="card rider-plan">
@@ -887,6 +891,14 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
         Training camps before a race: three weeks at altitude, timed so he's about 1.5% stronger at the race and for a couple of weeks around it (up to 3 a year);
         or a recon of its roads a few days before, so he descends and handles its cobbles and gravel better there. He races nothing while he's away.
       </p>
+      {dev && (
+        <p className="small development">
+          At {dev.age} he's still growing. This year so far: {dev.raceDays} WorldTour race days
+          {dev.leads > 0 && `, led ${races(dev.leads)}`}
+          {dev.top10s > 0 && `, top 10 in ${races(dev.top10s)}`}: <strong>{Math.round(100 * dev.factor)}%</strong> of a normal year's growth.
+          <span className="muted"> Racing (up to 50 days), leading the team and top-10 finishes help; more than 70 race days hold back a rider of 22 or under.</span>
+        </p>
+      )}
       {error && <div className="reply no">{error}</div>}
       <div className="roster-wrap">
         <table className="roster plan">
@@ -897,6 +909,7 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
               <th className="num" title="Seasonal form on the day (100% = at his peak)">Form</th>
               <th title="He rides it">Rides</th>
               <th title="He peaks for it">Peak</th>
+              <th title="He leads the team there (one leader a race)">Lead</th>
               <th className="num" title="Riders the team has planned for it, of the squad size">Squad</th>
               <th title="Three weeks at altitude before it: stronger at the race">Altitude</th>
               <th title="A few days riding its roads before it: better on its descents and rough roads">Recon</th>
@@ -918,6 +931,12 @@ function RiderPlanCard({ seasonId, riderId, onClose }: { seasonId: number; rider
                     )}
                   </td>
                   <td><input type="checkbox" checked={p.peak} disabled={saving} onChange={() => togglePeak(p.event.id)} /></td>
+                  <td>
+                    <input type="checkbox" checked={p.lead} disabled={saving || !p.planned}
+                      title={!p.planned ? 'He has to ride it first' : p.leadBy ? `${p.leadBy} leads: this makes him the leader instead` : 'The team rides for him'}
+                      onChange={() => toggleLead(p.event.id, !p.lead)} />
+                    {p.leadBy && !p.lead && <span className="muted small"> {p.leadBy.split(' ').slice(-1)[0]}</span>}
+                  </td>
                   <td className={`num${full ? ' muted' : ''}`}>{p.squad}/{p.size}</td>
                   <td><input type="checkbox" checked={p.altitude} disabled={saving} onChange={() => toggleCamp(p.event.id, 'altitude', !p.altitude)} /></td>
                   <td><input type="checkbox" checked={p.recon} disabled={saving} onChange={() => toggleCamp(p.event.id, 'recon', !p.recon)} /></td>

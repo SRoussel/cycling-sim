@@ -190,6 +190,10 @@ export function SetRiderFollow(arg1, arg2, arg3) {
   return window['go']['app']['App']['SetRiderFollow'](arg1, arg2, arg3);
 }
 
+export function SetRiderLead(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['SetRiderLead'](arg1, arg2, arg3, arg4);
+}
+
 export function SetRiderPlan(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['SetRiderPlan'](arg1, arg2, arg3, arg4);
 }

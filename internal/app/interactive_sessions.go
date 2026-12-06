@@ -25,6 +25,7 @@ type interactiveSession struct {
 
 	director directorState
 	plan     RacePlan
+	lead     int64            // the leader the season programme chose (0: none); a race plan's leader wins
 	orderSrc map[string]setBy // who set each team order (see interactive_live.go)
 	riderSrc map[int64]setBy
 

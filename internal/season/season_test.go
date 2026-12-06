@@ -732,3 +732,133 @@ func TestCamps(t *testing.T) {
 	}
 	t.Logf("%s: form at %s %.1f%% -> %.1f%%; %d AI leaders at altitude", me.Name, gt.Name, before, after, ai)
 }
+
+func TestDevelopment(t *testing.T) {
+	for _, c := range []struct {
+		age, days, leads, tops int
+		want                   float64
+	}{
+		{21, 0, 0, 0, 0.9},
+		{21, 25, 0, 0, 1.0},
+		{23, 50, 2, 1, 1.23},
+		{23, 120, 9, 9, 1.4},
+		{21, 90, 0, 0, 0.9}, // too heavy a programme at 21
+		{24, 90, 0, 0, 1.1},
+	} {
+		if got := devFactor(c.age, c.days, c.leads, c.tops); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("devFactor(%d, %d, %d, %d) = %.3f, want %.3f", c.age, c.days, c.leads, c.tops, got, c.want)
+		}
+	}
+
+	db := seededDB(t)
+	team := someTeam(t, db)
+	s, _ := New(db, team, "")
+	next, _ := NextEvent(db, s)
+	auto, err := AutoPicks(db, s, next.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPicks(db, s, next.ID, auto); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := db.ListSeasonEntries(s.ID)
+	in := idSet(entries[next.ID])
+	srs, _ := db.ListSeasonRiders(s.ID)
+	var out model.SeasonRider // one of ours not planned for it
+	var lead int64            // and one who is, the last of the squad
+	for _, sr := range srs {
+		if sr.Team != team || sr.Retired {
+			continue
+		}
+		if !in[sr.ID] {
+			out = sr
+		}
+	}
+	for _, id := range auto {
+		if in[id] {
+			lead = id
+		}
+	}
+	if err := SetLead(db, s, out.ID, next.ID, true); err == nil {
+		t.Errorf("%s leads a race he isn't planned for", out.Name)
+	}
+	if err := SetLead(db, s, lead, next.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Prepare(db, s, next.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Lead != lead || p.Overrides() == nil {
+		t.Fatalf("prepared lead %d, want %d", p.Lead, lead)
+	}
+	// The lead hook gives no other orders: a lead for a team not in the
+	// race changes nothing.
+	if p.Stages != nil {
+		a := service.RunStageRace(p.Stages, 7, nil, nil)
+		b := service.RunStageRace(p.Stages, 7, nil, leadChoice{team: "nobody", rider: 1})
+		last := len(a.GC) - 1
+		for i := range a.GC[last] {
+			if a.GC[last][i] != b.GC[last][i] {
+				t.Fatalf("a no-op lead changed the GC at %d", i)
+			}
+		}
+	} else {
+		base := p.OneDay
+		base.Seed, base.ActionOverrides = 7, nil
+		other := base
+		other.ActionOverrides = leadChoice{team: "nobody", rider: 1}
+		a, b := service.RunRace(base, nil), service.RunRace(other, nil)
+		for i := range a {
+			if a[i].RiderID != b[i].RiderID || a[i].FinishTimeSeconds != b[i].FinishTimeSeconds {
+				t.Fatalf("a no-op lead changed the result at %d", i)
+			}
+		}
+	}
+	if err := Simulate(db, p, 1); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = db.GetSeason(s.ID)
+	srs, _ = db.ListSeasonRiders(s.ID)
+	devs, err := Developments(db, s, srs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sr := range srs {
+		if sr.ID == lead && sr.Age <= devMaxAge && devs[lead].Leads != 1 {
+			t.Errorf("%s led once, development says %d", sr.Name, devs[lead].Leads)
+		}
+	}
+	// Taking a rider out of a race drops his lead there.
+	if next2, _ := NextEvent(db, s); next2 != nil {
+		entries, _ = db.ListSeasonEntries(s.ID)
+		if ids := entries[next2.ID]; len(ids) > 0 {
+			var r int64
+			for _, id := range ids {
+				for _, sr := range srs {
+					if sr.ID == id && sr.Team == team {
+						r = id
+					}
+				}
+			}
+			if r != 0 {
+				if err := SetLead(db, s, r, next2.ID, true); err != nil {
+					t.Fatal(err)
+				}
+				_, plan, _ := RiderPlan(db, s, r)
+				var keep []int64
+				for _, pe := range plan {
+					if pe.Planned && pe.Event.ID != next2.ID {
+						keep = append(keep, pe.Event.ID)
+					}
+				}
+				if err := SetRiderPlan(db, s, r, keep, nil); err != nil {
+					t.Fatal(err)
+				}
+				if leads, _ := db.ListLeads(s.ID, s.Year); leads[next2.ID] != 0 {
+					t.Errorf("lead kept after he was taken out of %s", next2.Name)
+				}
+			}
+		}
+	}
+}

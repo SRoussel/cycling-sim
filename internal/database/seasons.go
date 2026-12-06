@@ -148,6 +148,15 @@ CREATE TABLE IF NOT EXISTS season_camps (
 	FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS season_leads (
+	season_id INTEGER NOT NULL,
+	event_id INTEGER NOT NULL,
+	year INTEGER NOT NULL,
+	rider_id INTEGER NOT NULL,
+	PRIMARY KEY (season_id, event_id),
+	FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS season_wishes (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	season_id INTEGER NOT NULL,
@@ -244,6 +253,7 @@ func (db *DB) DeleteSeason(id int64) error {
 		`DELETE FROM season_offers WHERE season_id = ?`,
 		`DELETE FROM season_wishes WHERE season_id = ?`,
 		`DELETE FROM season_camps WHERE season_id = ?`,
+		`DELETE FROM season_leads WHERE season_id = ?`,
 		`DELETE FROM season_events WHERE season_id = ?`,
 		`DELETE FROM season_riders WHERE season_id = ?`,
 		`DELETE FROM seasons WHERE id = ?`,
@@ -721,5 +731,34 @@ func (db *DB) AddCamp(c *model.Camp) error {
 // DeleteCamp removes a training camp.
 func (db *DB) DeleteCamp(seasonID, id int64) error {
 	_, err := db.Exec(`DELETE FROM season_camps WHERE season_id = ? AND id = ?`, seasonID, id)
+	return err
+}
+
+// ListLeads returns the player's chosen leaders in a year: event -> rider.
+func (db *DB) ListLeads(seasonID int64, year int) (map[int64]int64, error) {
+	rows, err := db.Query(`SELECT event_id, rider_id FROM season_leads WHERE season_id = ? AND year = ?`, seasonID, year)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int64{}
+	for rows.Next() {
+		var e, r int64
+		if err := rows.Scan(&e, &r); err != nil {
+			return nil, err
+		}
+		out[e] = r
+	}
+	return out, rows.Err()
+}
+
+// SetLead sets the player's leader for an event (riderID 0: none).
+func (db *DB) SetLead(seasonID int64, year int, eventID, riderID int64) error {
+	if riderID == 0 {
+		_, err := db.Exec(`DELETE FROM season_leads WHERE season_id = ? AND event_id = ?`, seasonID, eventID)
+		return err
+	}
+	_, err := db.Exec(`INSERT INTO season_leads (season_id, event_id, year, rider_id) VALUES (?, ?, ?, ?)
+		ON CONFLICT(season_id, event_id) DO UPDATE SET rider_id = excluded.rider_id`, seasonID, eventID, year, riderID)
 	return err
 }

@@ -213,7 +213,11 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		}
 	}
 
-	// 4. Retirements, then ageing.
+	// 4. Retirements, then ageing (young riders grow by their year's racing).
+	devs, err := Developments(db, s, srs)
+	if err != nil {
+		return nil, err
+	}
 	retired := 0
 	for i := range srs {
 		sr := &srs[i]
@@ -234,7 +238,15 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 			sr.Team = ""
 			continue
 		}
-		develop(sr, rng)
+		dev, young := devs[sr.ID]
+		if !young {
+			dev.Factor = 1
+		}
+		before := sr.FTPWatts
+		develop(sr, rng, dev.Factor)
+		if young && sr.Team == s.Team && sr.Age <= devMaxAge {
+			say(true, "%s (%d): threshold %+.1f%% (%s).", sr.Name, sr.Age, 100*(float64(sr.FTPWatts)/float64(before)-1), dev.Summary())
+		}
 		sr.RaceDays, sr.Load = 0, 0
 		sr.Morale += (MoraleNeutral - sr.Morale) * 0.5
 	}
@@ -262,12 +274,13 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 }
 
 // develop ages a rider a year: his threshold, VO2max and sprint power change
-// with his age (growth scaled by his potential), with a little chance.
-func develop(sr *model.SeasonRider, rng *rand.Rand) {
+// with his age (growth scaled by his potential and by grow, his year's
+// racing: devFactor), with a little chance.
+func develop(sr *model.SeasonRider, rng *rand.Rand, grow float64) {
 	sr.Age++
 	ch := ageChange(sr.Age)
 	if ch > 0 {
-		ch *= sr.Potential
+		ch *= sr.Potential * grow
 	}
 	ch += rng.NormFloat64() * 0.007
 	sprint := ch

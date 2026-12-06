@@ -686,6 +686,7 @@ func (a *App) StartSeasonRace(id, eventID int64, plan RacePlan) (InteractiveSess
 	}
 	cfg := p.OneDay
 	sess := newInteractiveSession(s.Team)
+	sess.lead = p.Lead
 	sess.SetPlan(plan, director.PlanPoints(simulation.BuildRouteProfile(cfg.Course)))
 	a.putSession(sess)
 	cfg.ActionOverrides = sess
@@ -732,6 +733,7 @@ func (a *App) StartSeasonStageRace(id, eventID int64) (InteractiveSessionInfo, e
 	}
 	plan := p.Stages
 	sess := newInteractiveSession(s.Team)
+	sess.lead = p.Lead
 	a.putSession(sess)
 	allInfos, teamInfos := splitTeam(plan.Riders, s.Team)
 	srID := plan.StageRace.ID
@@ -871,6 +873,17 @@ type RiderPlanInfo struct {
 	Specialty string          `json:"specialty"`
 	MaxPeaks  int             `json:"maxPeaks"`
 	Events    []PlanEventInfo `json:"events"`
+	// Young riders (25 or under): the year's racing so far and the share of
+	// a normal year's growth it gives (nil: he no longer grows).
+	Development *DevelopmentInfo `json:"development"`
+}
+
+type DevelopmentInfo struct {
+	Age      int     `json:"age"`
+	RaceDays int     `json:"raceDays"`
+	Leads    int     `json:"leads"`
+	Top10s   int     `json:"top10s"`
+	Factor   float64 `json:"factor"`
 }
 
 type PlanEventInfo struct {
@@ -884,6 +897,9 @@ type PlanEventInfo struct {
 	Altitude bool   `json:"altitude"`
 	Recon    bool   `json:"recon"`
 	Away     string `json:"away"`
+	// Lead: he leads the team there; LeadBy: the teammate who does.
+	Lead   bool   `json:"lead"`
+	LeadBy string `json:"leadBy"`
 }
 
 // GetRiderPlan returns a rider's plan for the rest of the year.
@@ -900,7 +916,15 @@ func (a *App) GetRiderPlan(id, riderID int64) (RiderPlanInfo, error) {
 		MaxPeaks: model.MaxPeaks, Events: []PlanEventInfo{}}
 	for _, p := range plan {
 		out.Events = append(out.Events, PlanEventInfo{Event: eventInfo(p.Event), Planned: p.Planned, Peak: p.Peak,
-			FormPct: p.FormPct, Squad: p.Squad, Size: p.Size, Altitude: p.Altitude, Recon: p.Recon, Away: p.Away})
+			FormPct: p.FormPct, Squad: p.Squad, Size: p.Size, Altitude: p.Altitude, Recon: p.Recon, Away: p.Away,
+			Lead: p.Lead, LeadBy: p.LeadBy})
+	}
+	devs, err := season.Developments(a.db, s, []model.SeasonRider{*sr})
+	if err != nil {
+		return RiderPlanInfo{}, err
+	}
+	if d, ok := devs[sr.ID]; ok && sr.Age < 25 {
+		out.Development = &DevelopmentInfo{Age: sr.Age, RaceDays: d.RaceDays, Leads: d.Leads, Top10s: d.Top10s, Factor: d.Factor}
 	}
 	return out, nil
 }
@@ -915,6 +939,18 @@ func (a *App) SetRiderCamp(id, riderID, eventID int64, kind string, on bool) err
 		return err
 	}
 	return season.SetCamp(a.db, s, riderID, eventID, kind, on)
+}
+
+// SetRiderLead makes a rider the team's leader in a race he's planned for,
+// or calls it off.
+func (a *App) SetRiderLead(id, riderID, eventID int64, on bool) error {
+	a.seasonMu.Lock()
+	defer a.seasonMu.Unlock()
+	s, err := a.loadSeason(id)
+	if err != nil {
+		return err
+	}
+	return season.SetLead(a.db, s, riderID, eventID, on)
 }
 
 // SetRiderPlan sets which races to come a rider rides and peaks for (no

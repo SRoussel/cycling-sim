@@ -72,6 +72,26 @@ export namespace app {
 	        this.pctW = source["pctW"];
 	    }
 	}
+	export class DevelopmentInfo {
+	    age: number;
+	    raceDays: number;
+	    leads: number;
+	    top10s: number;
+	    factor: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DevelopmentInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.age = source["age"];
+	        this.raceDays = source["raceDays"];
+	        this.leads = source["leads"];
+	        this.top10s = source["top10s"];
+	        this.factor = source["factor"];
+	    }
+	}
 	export class FameInfo {
 	    riderId: number;
 	    name: string;
@@ -512,6 +532,8 @@ export namespace app {
 	    altitude: boolean;
 	    recon: boolean;
 	    away: string;
+	    lead: boolean;
+	    leadBy: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PlanEventInfo(source);
@@ -528,6 +550,8 @@ export namespace app {
 	        this.altitude = source["altitude"];
 	        this.recon = source["recon"];
 	        this.away = source["away"];
+	        this.lead = source["lead"];
+	        this.leadBy = source["leadBy"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -718,6 +742,7 @@ export namespace app {
 	    specialty: string;
 	    maxPeaks: number;
 	    events: PlanEventInfo[];
+	    development?: DevelopmentInfo;
 	
 	    static createFrom(source: any = {}) {
 	        return new RiderPlanInfo(source);
@@ -730,6 +755,7 @@ export namespace app {
 	        this.specialty = source["specialty"];
 	        this.maxPeaks = source["maxPeaks"];
 	        this.events = this.convertValues(source["events"], PlanEventInfo);
+	        this.development = this.convertValues(source["development"], DevelopmentInfo);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

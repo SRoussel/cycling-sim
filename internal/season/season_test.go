@@ -657,11 +657,14 @@ func TestCamps(t *testing.T) {
 		t.Skip("no Grand Tour far enough ahead")
 	}
 	srs, _ := db.ListSeasonRiders(s.ID)
+	entries, _ := db.ListSeasonEntries(s.ID)
+	inSquad := idSet(entries[gt.ID])
 	var me model.SeasonRider
 	for _, sr := range srs {
-		if sr.Team == team {
+		// One of the team's riders already in the Grand Tour squad (the
+		// squad may be full), else any of them.
+		if sr.Team == team && (me.ID == 0 || inSquad[sr.ID] && !inSquad[me.ID]) {
 			me = sr
-			break
 		}
 	}
 	// Free him from anything around the Grand Tour, then plan it.

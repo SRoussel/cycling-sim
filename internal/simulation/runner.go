@@ -621,6 +621,9 @@ func SimulateStageRaceWithProgress(stageRace *model.StageRace, stages []StageCon
 		if stage.Course != nil {
 			stageKmTotal = stage.Course.TotalDistanceKm
 		}
+		if st, ok := overrides.(StageTicker); ok {
+			st.StartStage(stageIdx)
+		}
 		if onProgress != nil {
 			stageProfile := buildRouteProfile(stage.Course)
 			var last *StageReport

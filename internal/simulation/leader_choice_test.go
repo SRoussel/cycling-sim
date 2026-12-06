@@ -29,3 +29,14 @@ func TestLeaderChoiceOnlyForThePlayersTeam(t *testing.T) {
 		t.Fatalf("the sprinter and other teams are untouched")
 	}
 }
+
+// A chosen sprinter stays the sprinter (a leader's role would have him race
+// for a selection) and the team's leader works for him.
+func TestLeaderChoiceOfTheSprinter(t *testing.T) {
+	lead := stateFor(1, "A", 450, 65, RoleLeader)
+	sprinter := stateFor(3, "A", 380, 70, RoleSprinter)
+	applyLeaderChoices([]*RiderState{lead, sprinter}, choice{team: "A", id: 3})
+	if sprinter.TeamRole != RoleSprinter || lead.TeamRole != RoleDomestique {
+		t.Fatalf("sprinter %v, leader %v", sprinter.TeamRole, lead.TeamRole)
+	}
+}

@@ -520,6 +520,65 @@ table tr.mine td.pos { color: var(--color-primary); }
 
 /* Calendar */
 
+.cal-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+  align-items: center;
+  gap: 6px;
+}
+
+.cal-plan {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  border-radius: 7px;
+  background: none;
+  border: 1px solid transparent;
+  color: var(--color-text-muted);
+}
+
+.cal-plan:hover {
+  border-color: #2b3038;
+  color: var(--color-text);
+}
+
+.cal-plan.set {
+  color: var(--color-text);
+}
+
+/* The reminder to plan the next race (and the plan made). */
+.plan-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin: 8px 0 10px;
+  border: 1px solid var(--color-line);
+  border-left: 3px solid var(--color-primary);
+  border-radius: 8px;
+  font-size: 0.875rem;
+}
+
+.plan-prompt > span {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.plan-prompt.set {
+  border-left-color: var(--color-line);
+}
+
+.season-plan-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.plan-note.warn {
+  color: var(--color-warning, #e0a43a);
+}
+
 .calendar {
   list-style: none;
 }

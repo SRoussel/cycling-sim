@@ -117,6 +117,19 @@ type TeamOrderProvider interface {
 	TeamOrders(team string) TeamOrders
 }
 
+// KmTicker is an optional ActionOverrideProvider interface: told the km
+// remaining before each step's decisions (a plan made before the race times
+// its orders by it). It must not change the race itself.
+type KmTicker interface {
+	AtKm(kmRemaining float64)
+}
+
+// StageTicker is an optional ActionOverrideProvider interface: told when
+// each stage of a stage race starts (0-based).
+type StageTicker interface {
+	StartStage(index int)
+}
+
 // LeaderChoiceProvider is an optional ActionOverrideProvider interface: the
 // player's choice of leader for their team (the race plan).
 type LeaderChoiceProvider interface {
@@ -125,7 +138,10 @@ type LeaderChoiceProvider interface {
 
 // applyLeaderChoices makes a chosen rider his team's leader: he becomes
 // RoleLeader and the team's other leaders domestiques (its sprinter stays
-// the sprinter). Teams without a choice keep the engine's roles.
+// the sprinter). A chosen sprinter stays the sprinter, and the team's
+// leaders work for him (a leader's role would have him race as a climber
+// or puncheur, not for the sprint). Teams without a choice keep the
+// engine's roles.
 func applyLeaderChoices(states []*RiderState, p ActionOverrideProvider) {
 	lp, ok := p.(LeaderChoiceProvider)
 	if !ok {
@@ -148,6 +164,7 @@ func applyLeaderChoices(states []*RiderState, p ActionOverrideProvider) {
 			continue
 		}
 		switch {
+		case rs.Rider.ID == id && rs.TeamRole == RoleSprinter:
 		case rs.Rider.ID == id:
 			rs.TeamRole = RoleLeader
 		case rs.TeamRole == RoleLeader:

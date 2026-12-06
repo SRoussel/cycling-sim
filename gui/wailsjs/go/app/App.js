@@ -82,6 +82,10 @@ export function GetSeasonMarket(arg1) {
   return window['go']['app']['App']['GetSeasonMarket'](arg1);
 }
 
+export function GetSeasonRacePlan(arg1, arg2) {
+  return window['go']['app']['App']['GetSeasonRacePlan'](arg1, arg2);
+}
+
 export function GetSeasonRaceResults(arg1, arg2) {
   return window['go']['app']['App']['GetSeasonRaceResults'](arg1, arg2);
 }
@@ -216,6 +220,10 @@ export function SetRiderPlan(arg1, arg2, arg3, arg4) {
 
 export function SetRiderStyle(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['SetRiderStyle'](arg1, arg2, arg3, arg4);
+}
+
+export function SetSeasonRacePlan(arg1, arg2, arg3) {
+  return window['go']['app']['App']['SetSeasonRacePlan'](arg1, arg2, arg3);
 }
 
 export function SetSeasonSquad(arg1, arg2, arg3) {

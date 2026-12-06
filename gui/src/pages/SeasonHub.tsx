@@ -5,6 +5,7 @@ import { director, app } from '../api'
 import { Jersey } from '../components/race/Jersey'
 import { RiderLink } from '../components/RiderProfile'
 import { PlanForm, PlanValue } from '../components/race/PlanForm'
+import { SeasonPlan } from '../components/race/SeasonPlan'
 import { formatGap } from '../sim/shared'
 import './Season.css'
 import { teamColor } from '../sim/teamColors'
@@ -129,7 +130,7 @@ function SeasonHub() {
       </nav>
 
       {tab === 'overview' && <Overview hub={hub} reload={reload} openTab={setTab} justRaced={justRaced} onRaced={setJustRaced} />}
-      {tab === 'calendar' && <Calendar hub={hub} />}
+      {tab === 'calendar' && <Calendar hub={hub} reload={reload} />}
       {tab === 'team' && <Team hub={hub} reload={reload} />}
       {tab === 'standings' && <Standings hub={hub} />}
       {tab === 'contracts' && <Contracts hub={hub} reload={reload} />}
@@ -500,6 +501,16 @@ function NextRace({ hub, reload, onRaced }: { hub: app.SeasonHub; reload: () => 
   const [busy, setBusy] = useState(false)
   const [planning, setPlanning] = useState(false)
   const [plan, setPlan] = useState<PlanValue>({ leaderId: 0, break: 'auto', hardOn: [], attackOn: '' })
+  const [saved, setSaved] = useState<app.RacePlanInfo | null>(null)
+  const [planOpen, setPlanOpen] = useState(false)
+
+  const loadPlan = useCallback(async () => {
+    if (next.category === 'worlds' || next.category === 'nationals') return
+    const p = await App.GetSeasonRacePlan(s.id, next.id)
+    setSaved(p)
+    // Raced live, the plan starts from the one made for simulating it.
+    setPlan({ leaderId: p.leaderId, break: p.break, hardOn: p.hardOn ?? [], attackOn: p.attackOn })
+  }, [s.id, next.id, next.category])
 
   useEffect(() => {
     let live = true
@@ -508,11 +519,23 @@ function NextRace({ hub, reload, onRaced }: { hub: app.SeasonHub; reload: () => 
       setSquad(sq)
       setPicked(sq.riders.filter((r) => r.planned && r.available).map((r) => r.id))
       setPlanning(false)
+      setPlanOpen(false)
     })
+    loadPlan()
     return () => {
       live = false
     }
-  }, [s.id, next.id])
+  }, [s.id, next.id, loadPlan])
+
+  const planSaved = async () => {
+    setPlanOpen(false)
+    await loadPlan()
+    await reload()
+  }
+  const leaveToTeam = async () => {
+    await App.SetSeasonRacePlan(s.id, next.id, { leaderId: saved?.leaderId ?? 0, aim: 'auto', break: 'auto', hardOn: [], attackOn: '' })
+    await planSaved()
+  }
 
   const toggle = async (rid: number) => {
     if (!squad) return
@@ -573,6 +596,24 @@ function NextRace({ hub, reload, onRaced }: { hub: app.SeasonHub; reload: () => 
           )}
         </div>
       </div>
+
+      {!champ && saved && !planning && (planOpen ? (
+        <div className="race-plan inline">
+          <h3>Plan for simulating it</h3>
+          <SeasonPlan seasonId={s.id} eventId={next.id} onSaved={planSaved} />
+        </div>
+      ) : !saved.set ? (
+        <div className="plan-prompt">
+          <span><b>No plan yet.</b> <span className="muted">Simulated without one, the team races as it sees fit.</span></span>
+          <button className="secondary" onClick={() => setPlanOpen(true)}>Plan it</button>
+          <button className="link" onClick={leaveToTeam}>Leave it to the team</button>
+        </div>
+      ) : (
+        <div className="plan-prompt set">
+          <span><span className="muted">Plan:</span> {saved.summary}{saved.leaderId ? `, for ${saved.riders.find((r) => r.id === saved.leaderId)?.name ?? 'the leader'}` : ''}</span>
+          <button className="link" onClick={() => setPlanOpen(true)}>Change</button>
+        </div>
+      ))}
 
       {planning && squad && (
         <div className="race-plan inline">
@@ -707,8 +748,9 @@ function TeamTable({ rows, mineRow }: { rows: app.StandingRow[]; mineRow?: app.S
   )
 }
 
-function Calendar({ hub }: { hub: app.SeasonHub }) {
+function Calendar({ hub, reload }: { hub: app.SeasonHub; reload: () => Promise<void> }) {
   const [open, setOpen] = useState<number | null>(null)
+  const [planFor, setPlanFor] = useState<number | null>(null)
   const [rows, setRows] = useState<app.SeasonResultRow[]>([])
   const show = async (e: app.SeasonEventInfo) => {
     if (!e.done) return
@@ -725,14 +767,27 @@ function Calendar({ hub }: { hub: app.SeasonHub }) {
       <ul className="calendar">
         {hub.events.map((e) => (
           <li key={e.id} className={`${e.done ? 'done' : ''}${hub.next?.id === e.id ? ' next' : ''}`}>
-            <button className="cal-row" onClick={() => show(e)} disabled={!e.done}>
-              <span className="cal-date">{eventDates(e)}</span>
-              <span className="race-name">{e.name}</span>
-              <CategoryBadge category={e.category} />
-              <span className="muted cal-podium">{e.done ? e.podium.join(' · ') : hub.next?.id === e.id ? 'next' : ''}</span>
-              <span className="mine-result">{e.mine}{e.points > 0 ? ` · ${e.points} pts` : ''}</span>
-            </button>
+            <div className="cal-line">
+              <button className="cal-row" onClick={() => show(e)} disabled={!e.done}>
+                <span className="cal-date">{eventDates(e)}</span>
+                <span className="race-name">{e.name}</span>
+                <CategoryBadge category={e.category} />
+                <span className="muted cal-podium">{e.done ? e.podium.join(' · ') : hub.next?.id === e.id ? 'next' : ''}</span>
+                <span className="mine-result">{e.mine}{e.points > 0 ? ` · ${e.points} pts` : ''}</span>
+              </button>
+              {e.plannable && (
+                <button className={`cal-plan${e.planned ? ' set' : ''}`} onClick={() => setPlanFor(planFor === e.id ? null : e.id)}
+                  title={e.planned ? 'You have a plan for it: change it' : 'Plan how the team races it when simulated'}>
+                  {e.planned ? 'Planned' : 'Plan'}
+                </button>
+              )}
+            </div>
             {open === e.id && <EventResults rows={rows} />}
+            {planFor === e.id && (
+              <div className="race-plan inline">
+                <SeasonPlan seasonId={hub.season.id} eventId={e.id} onSaved={async () => { setPlanFor(null); await reload() }} />
+              </div>
+            )}
           </li>
         ))}
       </ul>

@@ -17,6 +17,12 @@ const (
 	profileTT
 )
 
+// StageTerrain names a stage's terrain: "flat", "hilly", "mountain" or "tt"
+// (as the points classification judges it).
+func StageTerrain(course *model.Course, raceType model.RaceType) string {
+	return [...]string{"flat", "hilly", "mountain", "tt"}[classifyStageProfile(course, raceType)]
+}
+
 func classifyStageProfile(course *model.Course, raceType model.RaceType) stageProfile {
 	if raceType == model.RaceTypeTT {
 		return profileTT

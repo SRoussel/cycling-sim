@@ -551,6 +551,8 @@ export namespace app {
 	    podium: string[];
 	    mine: string;
 	    points: number;
+	    planned: boolean;
+	    plannable: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SeasonEventInfo(source);
@@ -570,6 +572,8 @@ export namespace app {
 	        this.podium = source["podium"];
 	        this.mine = source["mine"];
 	        this.points = source["points"];
+	        this.planned = source["planned"];
+	        this.plannable = source["plannable"];
 	    }
 	}
 	export class PlanEventInfo {
@@ -723,6 +727,206 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.leaderId = source["leaderId"];
+	        this.break = source["break"];
+	        this.hardOn = source["hardOn"];
+	        this.attackOn = source["attackOn"];
+	    }
+	}
+	export class SquadRider {
+	    id: number;
+	    name: string;
+	    team: string;
+	    nationality: string;
+	    weight: number;
+	    ftp: number;
+	    sprint: number;
+	    climbing: number;
+	    tt: number;
+	    descending: number;
+	    endurance: number;
+	    handling: number;
+	    recovery: number;
+	    punch: number;
+	    repeatability: number;
+	    age: number;
+	    specialty: string;
+	    wkg: number;
+	    sprintW: number;
+	    value: number;
+	    salary: number;
+	    contractEnd: number;
+	    nextTeam: string;
+	    nextSalary: number;
+	    morale: number;
+	    load: number;
+	    raceDays: number;
+	    points: number;
+	    wins: number;
+	    programme: string[];
+	    ask: number;
+	    scout: string;
+	    peakWkg: number;
+	    peakLo: number;
+	    peakHi: number;
+	    prospect: boolean;
+	    offers: MarketOffer[];
+	    decideBy: string;
+	    injury: string;
+	    injuredUntil: string;
+	    detrain: number;
+	    title: string;
+	    nation: string;
+	    fit: number;
+	    teamRank: number;
+	    loadPct: number;
+	    formPct: number;
+	    planned: boolean;
+	    available: boolean;
+	    why: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SquadRider(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.team = source["team"];
+	        this.nationality = source["nationality"];
+	        this.weight = source["weight"];
+	        this.ftp = source["ftp"];
+	        this.sprint = source["sprint"];
+	        this.climbing = source["climbing"];
+	        this.tt = source["tt"];
+	        this.descending = source["descending"];
+	        this.endurance = source["endurance"];
+	        this.handling = source["handling"];
+	        this.recovery = source["recovery"];
+	        this.punch = source["punch"];
+	        this.repeatability = source["repeatability"];
+	        this.age = source["age"];
+	        this.specialty = source["specialty"];
+	        this.wkg = source["wkg"];
+	        this.sprintW = source["sprintW"];
+	        this.value = source["value"];
+	        this.salary = source["salary"];
+	        this.contractEnd = source["contractEnd"];
+	        this.nextTeam = source["nextTeam"];
+	        this.nextSalary = source["nextSalary"];
+	        this.morale = source["morale"];
+	        this.load = source["load"];
+	        this.raceDays = source["raceDays"];
+	        this.points = source["points"];
+	        this.wins = source["wins"];
+	        this.programme = source["programme"];
+	        this.ask = source["ask"];
+	        this.scout = source["scout"];
+	        this.peakWkg = source["peakWkg"];
+	        this.peakLo = source["peakLo"];
+	        this.peakHi = source["peakHi"];
+	        this.prospect = source["prospect"];
+	        this.offers = this.convertValues(source["offers"], MarketOffer);
+	        this.decideBy = source["decideBy"];
+	        this.injury = source["injury"];
+	        this.injuredUntil = source["injuredUntil"];
+	        this.detrain = source["detrain"];
+	        this.title = source["title"];
+	        this.nation = source["nation"];
+	        this.fit = source["fit"];
+	        this.teamRank = source["teamRank"];
+	        this.loadPct = source["loadPct"];
+	        this.formPct = source["formPct"];
+	        this.planned = source["planned"];
+	        this.available = source["available"];
+	        this.why = source["why"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RacePlanInfo {
+	    eventId: number;
+	    name: string;
+	    kind: string;
+	    set: boolean;
+	    leaderId: number;
+	    aim: string;
+	    break: string;
+	    hardOn: string[];
+	    attackOn: string;
+	    points: director.PlanPoint[];
+	    riders: SquadRider[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RacePlanInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.eventId = source["eventId"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.set = source["set"];
+	        this.leaderId = source["leaderId"];
+	        this.aim = source["aim"];
+	        this.break = source["break"];
+	        this.hardOn = source["hardOn"];
+	        this.attackOn = source["attackOn"];
+	        this.points = this.convertValues(source["points"], director.PlanPoint);
+	        this.riders = this.convertValues(source["riders"], SquadRider);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RacePlanInput {
+	    leaderId: number;
+	    aim: string;
+	    break: string;
+	    hardOn: string[];
+	    attackOn: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RacePlanInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.leaderId = source["leaderId"];
+	        this.aim = source["aim"];
 	        this.break = source["break"];
 	        this.hardOn = source["hardOn"];
 	        this.attackOn = source["attackOn"];
@@ -1193,134 +1397,6 @@ export namespace app {
 		}
 	}
 	
-	export class SquadRider {
-	    id: number;
-	    name: string;
-	    team: string;
-	    nationality: string;
-	    weight: number;
-	    ftp: number;
-	    sprint: number;
-	    climbing: number;
-	    tt: number;
-	    descending: number;
-	    endurance: number;
-	    handling: number;
-	    recovery: number;
-	    punch: number;
-	    repeatability: number;
-	    age: number;
-	    specialty: string;
-	    wkg: number;
-	    sprintW: number;
-	    value: number;
-	    salary: number;
-	    contractEnd: number;
-	    nextTeam: string;
-	    nextSalary: number;
-	    morale: number;
-	    load: number;
-	    raceDays: number;
-	    points: number;
-	    wins: number;
-	    programme: string[];
-	    ask: number;
-	    scout: string;
-	    peakWkg: number;
-	    peakLo: number;
-	    peakHi: number;
-	    prospect: boolean;
-	    offers: MarketOffer[];
-	    decideBy: string;
-	    injury: string;
-	    injuredUntil: string;
-	    detrain: number;
-	    title: string;
-	    nation: string;
-	    fit: number;
-	    teamRank: number;
-	    loadPct: number;
-	    formPct: number;
-	    planned: boolean;
-	    available: boolean;
-	    why: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new SquadRider(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.team = source["team"];
-	        this.nationality = source["nationality"];
-	        this.weight = source["weight"];
-	        this.ftp = source["ftp"];
-	        this.sprint = source["sprint"];
-	        this.climbing = source["climbing"];
-	        this.tt = source["tt"];
-	        this.descending = source["descending"];
-	        this.endurance = source["endurance"];
-	        this.handling = source["handling"];
-	        this.recovery = source["recovery"];
-	        this.punch = source["punch"];
-	        this.repeatability = source["repeatability"];
-	        this.age = source["age"];
-	        this.specialty = source["specialty"];
-	        this.wkg = source["wkg"];
-	        this.sprintW = source["sprintW"];
-	        this.value = source["value"];
-	        this.salary = source["salary"];
-	        this.contractEnd = source["contractEnd"];
-	        this.nextTeam = source["nextTeam"];
-	        this.nextSalary = source["nextSalary"];
-	        this.morale = source["morale"];
-	        this.load = source["load"];
-	        this.raceDays = source["raceDays"];
-	        this.points = source["points"];
-	        this.wins = source["wins"];
-	        this.programme = source["programme"];
-	        this.ask = source["ask"];
-	        this.scout = source["scout"];
-	        this.peakWkg = source["peakWkg"];
-	        this.peakLo = source["peakLo"];
-	        this.peakHi = source["peakHi"];
-	        this.prospect = source["prospect"];
-	        this.offers = this.convertValues(source["offers"], MarketOffer);
-	        this.decideBy = source["decideBy"];
-	        this.injury = source["injury"];
-	        this.injuredUntil = source["injuredUntil"];
-	        this.detrain = source["detrain"];
-	        this.title = source["title"];
-	        this.nation = source["nation"];
-	        this.fit = source["fit"];
-	        this.teamRank = source["teamRank"];
-	        this.loadPct = source["loadPct"];
-	        this.formPct = source["formPct"];
-	        this.planned = source["planned"];
-	        this.available = source["available"];
-	        this.why = source["why"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class SquadInfo {
 	    event: SeasonEventInfo;
 	    size: number;

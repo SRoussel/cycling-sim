@@ -41,6 +41,9 @@ func FormGroups(riders []*RiderState, segment *model.Segment, isTT bool, remaini
 		state.KmRemaining = remainingDistance
 		state.Phase = state.phaseAt(remainingDistance)
 		state.Segment = segment
+		if t, ok := state.Overrides.(KmTicker); ok {
+			t.AtKm(remainingDistance)
+		}
 	}
 
 	driving := drivingTeams(riders, segment, state)

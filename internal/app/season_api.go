@@ -47,6 +47,10 @@ type SeasonEventInfo struct {
 	Podium   []string `json:"podium"`
 	Mine     string   `json:"mine"`   // our best result ("3rd, Pedersen")
 	Points   int      `json:"points"` // our points from it
+	// Planned: the player has a race plan for it (or chose to leave it
+	// to the team); Plannable: he may plan it (not a championship).
+	Planned   bool `json:"planned"`
+	Plannable bool `json:"plannable"`
 }
 
 type StandingRow struct {
@@ -394,8 +398,10 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 	for _, r := range results {
 		byEvent[r.EventID] = append(byEvent[r.EventID], r)
 	}
+	planned, _ := a.db.ListRacePlans(s.ID, shownYear)
 	for _, e := range events {
 		info := eventInfo(e)
+		info.Planned, info.Plannable = planned[e.ID], !e.Done && !season.Championship(e) && s.Phase == model.PhaseRacing
 		var best *model.SeasonResult
 		for i, r := range byEvent[e.ID] {
 			final := r.Kind == model.ResultRace || r.Kind == model.ResultGC
@@ -643,6 +649,10 @@ func (a *App) GetSeasonSquad(id, eventID int64) (SquadInfo, error) {
 	if err != nil {
 		return SquadInfo{}, err
 	}
+	return a.squadInfo(s, eventID)
+}
+
+func (a *App) squadInfo(s *model.Season, eventID int64) (SquadInfo, error) {
 	e, err := season.Event(a.db, s, eventID)
 	if err != nil {
 		return SquadInfo{}, err
@@ -1154,4 +1164,99 @@ func (a *App) GetSeasonManagers(id int64) ([]ManagerRow, error) {
 		out = append(out, ManagerRow{Team: m.Team, Name: m.Name, Since: m.Since, Reputation: m.Reputation, Staff: m.Staff, Player: m.Player})
 	}
 	return out, nil
+}
+
+// RacePlanInfo is the player's plan for one of his races to come, with
+// what it can be made of: his riders there and the route's decisive points.
+type RacePlanInfo struct {
+	EventID  int64                `json:"eventId"`
+	Name     string               `json:"name"`
+	Kind     string               `json:"kind"`
+	Set      bool                 `json:"set"` // a plan was made (or left to the team)
+	LeaderID int64                `json:"leaderId"`
+	Aim      string               `json:"aim"`
+	Break    string               `json:"break"`
+	HardOn   []string             `json:"hardOn"`
+	AttackOn string               `json:"attackOn"`
+	Points   []director.PlanPoint `json:"points"`
+	Riders   []SquadRider         `json:"riders"` // his riders planned for it
+	Summary  string               `json:"summary"`
+}
+
+// GetSeasonRacePlan returns the plan for one of the player's races.
+func (a *App) GetSeasonRacePlan(id, eventID int64) (RacePlanInfo, error) {
+	a.seasonMu.Lock()
+	defer a.seasonMu.Unlock()
+	s, err := a.loadSeason(id)
+	if err != nil {
+		return RacePlanInfo{}, err
+	}
+	e, err := season.Event(a.db, s, eventID)
+	if err != nil {
+		return RacePlanInfo{}, err
+	}
+	out := RacePlanInfo{EventID: e.ID, Name: e.Name, Kind: string(e.Kind), Aim: season.PlanAuto, Break: season.PlanAuto,
+		HardOn: []string{}, Points: []director.PlanPoint{}, Riders: []SquadRider{}}
+	plan, err := season.RacePlanOf(a.db, s, eventID)
+	if err != nil {
+		return out, err
+	}
+	if plan != nil {
+		out.Set, out.Aim, out.Break, out.AttackOn = true, plan.Aim, plan.Break, plan.AttackOn
+		out.HardOn = append(out.HardOn, plan.HardOn...)
+	}
+	leads, err := a.db.ListLeads(s.ID, s.Year)
+	if err != nil {
+		return out, err
+	}
+	out.LeaderID = leads[eventID]
+	if pts, err := season.PlanPoints(a.db, e); err == nil && pts != nil {
+		out.Points = pts
+	}
+	sq, err := a.squadInfo(s, eventID)
+	if err != nil {
+		return out, err
+	}
+	for _, r := range sq.Riders {
+		if r.Planned {
+			out.Riders = append(out.Riders, r)
+		}
+	}
+	out.Summary = season.PlanSummary(plan, out.Points)
+	return out, nil
+}
+
+// RacePlanInput is a plan the player sets (leaderId 0: the team decides).
+type RacePlanInput struct {
+	LeaderID int64    `json:"leaderId"`
+	Aim      string   `json:"aim"`
+	Break    string   `json:"break"`
+	HardOn   []string `json:"hardOn"`
+	AttackOn string   `json:"attackOn"`
+}
+
+// SetSeasonRacePlan saves the player's plan for one of his races (and its
+// leader, as the programme's).
+func (a *App) SetSeasonRacePlan(id, eventID int64, in RacePlanInput) error {
+	a.seasonMu.Lock()
+	defer a.seasonMu.Unlock()
+	s, err := a.loadSeason(id)
+	if err != nil {
+		return err
+	}
+	leads, err := a.db.ListLeads(s.ID, s.Year)
+	if err != nil {
+		return err
+	}
+	if cur := leads[eventID]; in.LeaderID != cur {
+		if in.LeaderID == 0 {
+			err = season.SetLead(a.db, s, cur, eventID, false)
+		} else {
+			err = season.SetLead(a.db, s, in.LeaderID, eventID, true)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return season.SetRacePlan(a.db, s, model.RacePlan{EventID: eventID, Aim: in.Aim, Break: in.Break, HardOn: in.HardOn, AttackOn: in.AttackOn})
 }

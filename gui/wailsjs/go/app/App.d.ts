@@ -44,6 +44,8 @@ export function GetSeasonManagers(arg1:number):Promise<Array<app.ManagerRow>>;
 
 export function GetSeasonMarket(arg1:number):Promise<Array<app.SeasonRiderInfo>>;
 
+export function GetSeasonRacePlan(arg1:number,arg2:number):Promise<app.RacePlanInfo>;
+
 export function GetSeasonRaceResults(arg1:number,arg2:number):Promise<app.RaceResults>;
 
 export function GetSeasonRoster(arg1:number):Promise<Array<app.SeasonRiderInfo>>;
@@ -111,6 +113,8 @@ export function SetRiderLead(arg1:number,arg2:number,arg3:number,arg4:boolean):P
 export function SetRiderPlan(arg1:number,arg2:number,arg3:Array<number>,arg4:Array<number>):Promise<void>;
 
 export function SetRiderStyle(arg1:string,arg2:number,arg3:string,arg4:string):Promise<void>;
+
+export function SetSeasonRacePlan(arg1:number,arg2:number,arg3:app.RacePlanInput):Promise<void>;
 
 export function SetSeasonSquad(arg1:number,arg2:number,arg3:Array<number>):Promise<void>;
 

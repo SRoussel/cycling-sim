@@ -279,3 +279,21 @@ type Manager struct {
 	Since       int
 	Poor        int
 }
+
+// RacePlan is the player's plan for one of his races, used when it's
+// simulated (the leader is kept with the leads, Season leads):
+//   - Aim: one-day races "auto" or "sprint" (chase and lead out); stage
+//     races "auto", "gc" (ride for GC, no stage hunting), "stages" (hunt
+//     stages) or "gc_sprints" (GC, and lead out the sprinter on flat stages);
+//   - Break: "auto", "yes" or "no" (stage races: on hilly and mountain stages);
+//   - HardOn, AttackOn: one-day races, the route's plan points (director
+//     keys) the team drives hard and the leader attacks on.
+type RacePlan struct {
+	SeasonID int64
+	EventID  int64
+	Year     int
+	Aim      string
+	Break    string
+	HardOn   []string
+	AttackOn string
+}

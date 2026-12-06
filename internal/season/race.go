@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"cycling_sim/internal/database"
+	"cycling_sim/internal/director"
 	"cycling_sim/internal/model"
 	"cycling_sim/internal/service"
 	"cycling_sim/internal/simulation"
@@ -89,6 +90,11 @@ type Prepared struct {
 	Stages *service.StageRacePlan
 	// Lead: the player's chosen leader (0: the team decides; see SetLead).
 	Lead int64
+	// Plan: the player's plan for a simulated race (nil: none; plans.go),
+	// points the one-day route's plan points, runner the plan as raced.
+	Plan   *model.RacePlan
+	points []director.PlanPoint
+	runner *planRunner
 	// Nationals: the national championships, one race per nation (OneDay
 	// unused); trade: riders' trade teams at a championship (at the Worlds
 	// riders race for their nations).
@@ -210,6 +216,16 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 			p.Lead = r.ID
 		}
 	}
+	if !Championship(*e) {
+		if p.Plan, err = RacePlanOf(db, s, e.ID); err != nil {
+			return nil, err
+		}
+		if p.Plan != nil {
+			if p.points, err = PlanPoints(db, e); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if e.Kind == model.EventOneDay {
 		race, err := db.GetRace(e.RefID)
 		if err != nil {
@@ -220,8 +236,7 @@ func Prepare(db *database.DB, s *model.Season, eventID int64, picks []int64) (*P
 			return nil, err
 		}
 		race.Date = e.Start
-		p.OneDay = simulation.RaceConfig{Race: race, Course: course, Riders: p.Riders, FormDate: e.Start, IncidentsEnabled: true,
-			ActionOverrides: p.Overrides()}
+		p.OneDay = simulation.RaceConfig{Race: race, Course: course, Riders: p.Riders, FormDate: e.Start, IncidentsEnabled: true}
 		return p, nil
 	}
 	sr, err := db.GetStageRace(e.RefID)
@@ -328,6 +343,7 @@ func Simulate(db *database.DB, p *Prepared, seed int64) error {
 	}
 	cfg := p.OneDay
 	cfg.Seed = seed
+	cfg.ActionOverrides = p.Overrides()
 	return RecordOneDay(db, p, service.RunRace(cfg, nil))
 }
 
@@ -450,6 +466,7 @@ func finish(db *database.DB, p *Prepared, results []model.SeasonResult) error {
 	if Championship(*p.Event) {
 		news = championNews(p, results, srs, end)
 	}
+	news = append(news, p.planNews(results, end)...)
 	if err := db.AddNews(append(news, wishNews...)); err != nil {
 		return err
 	}

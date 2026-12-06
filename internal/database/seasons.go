@@ -206,6 +206,17 @@ CREATE TABLE IF NOT EXISTS season_managers (
 	PRIMARY KEY (season_id, team)
 );
 
+CREATE TABLE IF NOT EXISTS season_plans (
+	season_id INTEGER NOT NULL,
+	event_id INTEGER NOT NULL,
+	year INTEGER NOT NULL,
+	aim TEXT NOT NULL DEFAULT 'auto',
+	brk TEXT NOT NULL DEFAULT 'auto',
+	hard_on TEXT NOT NULL DEFAULT '',
+	attack_on TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (season_id, event_id)
+);
+
 CREATE TABLE IF NOT EXISTS season_leads (
 	season_id INTEGER NOT NULL,
 	event_id INTEGER NOT NULL,
@@ -312,6 +323,7 @@ func (db *DB) DeleteSeason(id int64) error {
 		`DELETE FROM season_wishes WHERE season_id = ?`,
 		`DELETE FROM season_camps WHERE season_id = ?`,
 		`DELETE FROM season_leads WHERE season_id = ?`,
+		`DELETE FROM season_plans WHERE season_id = ?`,
 		`DELETE FROM season_staff WHERE season_id = ?`,
 		`DELETE FROM season_career WHERE season_id = ?`,
 		`DELETE FROM season_jobs WHERE season_id = ?`,
@@ -1006,5 +1018,51 @@ func (db *DB) SetManager(m model.Manager) error {
 // DeleteManager leaves a team without a manager (a vacancy).
 func (db *DB) DeleteManager(seasonID int64, team string) error {
 	_, err := db.Exec(`DELETE FROM season_managers WHERE season_id = ? AND team = ?`, seasonID, team)
+	return err
+}
+
+// GetRacePlan returns the player's plan for an event (nil: none made).
+func (db *DB) GetRacePlan(seasonID, eventID int64) (*model.RacePlan, error) {
+	p := model.RacePlan{SeasonID: seasonID, EventID: eventID}
+	var hard string
+	err := db.QueryRow(`SELECT year, aim, brk, hard_on, attack_on FROM season_plans WHERE season_id = ? AND event_id = ?`, seasonID, eventID).
+		Scan(&p.Year, &p.Aim, &p.Break, &hard, &p.AttackOn)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if hard != "" {
+		p.HardOn = strings.Split(hard, ",")
+	}
+	return &p, nil
+}
+
+// ListRacePlans returns the events of a year the player has planned.
+func (db *DB) ListRacePlans(seasonID int64, year int) (map[int64]bool, error) {
+	rows, err := db.Query(`SELECT event_id FROM season_plans WHERE season_id = ? AND year = ?`, seasonID, year)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var e int64
+		if err := rows.Scan(&e); err != nil {
+			return nil, err
+		}
+		out[e] = true
+	}
+	return out, rows.Err()
+}
+
+// SetRacePlan saves the player's plan for an event (nil-like plans are
+// still saved: "leave it to the team" is a plan, so he isn't asked again).
+func (db *DB) SetRacePlan(p model.RacePlan) error {
+	_, err := db.Exec(`INSERT INTO season_plans (season_id, event_id, year, aim, brk, hard_on, attack_on) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(season_id, event_id) DO UPDATE SET year = excluded.year, aim = excluded.aim, brk = excluded.brk,
+		hard_on = excluded.hard_on, attack_on = excluded.attack_on`,
+		p.SeasonID, p.EventID, p.Year, p.Aim, p.Break, strings.Join(p.HardOn, ","), p.AttackOn)
 	return err
 }

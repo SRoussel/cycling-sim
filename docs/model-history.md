@@ -366,3 +366,10 @@ Then (the user: crashed riders should also finish many minutes down): a third of
 
 ## 2026-12-05: season: training camps
 Altitude camps (3 weeks; +1.5% threshold at most, peaking 18 days after descent, Gaussian width 12 days: live-high studies on trained athletes show ~1-2%) and recons (4 days; +5 Descending, +3 Handling in that race: explicit, the rider knows the roads), set per race in the programme; away riders race nothing overlapping. AI teams send Grand Tour leaders (best W/kg in the planned squad) to altitude; with the ideal window only, few went (Giro 4, Tour 7 of ~23 teams: the Dauphiné and Suisse sit in it), so the AI shifts the window up to two weeks: Giro 13, Tour 10, Vuelta 19-20 on the user's save. Season run time ~70 s -> ~75 s for ~1.4 years. Season only: validation unaffected.
+
+## 2026-12-06: season: race plans for simulated races; a chosen sprinter stays the sprinter
+- Plans (`season/plans.go`) give simulated races the live plan's team orders, timed by two new optional override hooks (`KmTicker`, `StageTicker`; nil in validation, so it's unchanged). Measured on 40-60 runs per option (`data/local/zz_plans_test.go.txt`):
+  - Milan-San Remo, van der Poel leading: attack on the Poggio 2 → 6 wins of 50 (top 3 6 → 14), Cipressa and Poggio hard + attack 8 (19); the team's total about the same (Philipsen's sprints lost).
+  - Flanders, van der Poel: attack or hard sections within noise (he attacks on the Paterberg anyway); sending riders after the break 22 → 14 wins of 60.
+  - Paris-Nice, Visma: getting a rider in the break doubles stage wins (8 → 16 of 20 races); "GC" (protect, with or without stopping stage hunting) within noise of the leader alone (the baseline itself moves 11-16 top 3s of 20 between seasons): kept as protect only.
+- Bug: choosing a sprinter as leader (the programme's Lead, since young riders) made him RoleLeader, racing for a selection: Philipsen won San Remo 1 time in 50 instead of 17-23. A chosen sprinter now keeps the sprinter's role and the team's leaders work for him (19 of 50).

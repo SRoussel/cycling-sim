@@ -147,13 +147,15 @@ func (leadChoice) SprintTrainDirective(int64, string, float64, []int64) (simulat
 	return 0, false
 }
 
-// Overrides is what the race is run with: the player's chosen leader (nil:
-// none, or he isn't in the field).
+// Overrides is what a simulated race is run with: the player's chosen
+// leader and race plan (nil: neither; plans.go). Each call starts the plan
+// afresh.
 func (p *Prepared) Overrides() simulation.ActionOverrideProvider {
-	if p.Lead == 0 {
+	p.runner = p.newPlanRunner()
+	if p.runner == nil {
 		return nil
 	}
-	return leadChoice{team: p.Season.Team, rider: p.Lead}
+	return p.runner
 }
 
 // Summary says what the year did for him.

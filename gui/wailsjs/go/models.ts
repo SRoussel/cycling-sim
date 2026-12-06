@@ -437,6 +437,8 @@ export namespace app {
 	    current: number;
 	    met: boolean;
 	    decided: boolean;
+	    excused: boolean;
+	    sponsor: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ObjectiveInfo(source);
@@ -450,6 +452,8 @@ export namespace app {
 	        this.current = source["current"];
 	        this.met = source["met"];
 	        this.decided = source["decided"];
+	        this.excused = source["excused"];
+	        this.sponsor = source["sponsor"];
 	    }
 	}
 	export class OfferReply {
@@ -898,6 +902,8 @@ export namespace app {
 	    phase: string;
 	    date: string;
 	    budget: number;
+	    sponsor: number;
+	    sponsorUntil: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new SeasonInfo(source);
@@ -913,6 +919,8 @@ export namespace app {
 	        this.phase = source["phase"];
 	        this.date = source["date"];
 	        this.budget = source["budget"];
+	        this.sponsor = source["sponsor"];
+	        this.sponsorUntil = source["sponsorUntil"];
 	    }
 	}
 	export class SeasonHub {
@@ -934,6 +942,9 @@ export namespace app {
 	    yearOver: boolean;
 	    transferOpen: boolean;
 	    projectedBudget: number;
+	    satisfaction: number;
+	    projectedSponsor: number;
+	    sponsorLeaves: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SeasonHub(source);
@@ -959,6 +970,9 @@ export namespace app {
 	        this.yearOver = source["yearOver"];
 	        this.transferOpen = source["transferOpen"];
 	        this.projectedBudget = source["projectedBudget"];
+	        this.satisfaction = source["satisfaction"];
+	        this.projectedSponsor = source["projectedSponsor"];
+	        this.sponsorLeaves = source["sponsorLeaves"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -112,17 +112,7 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	conf := BoardConfidence(progress)
-	met := 0
-	for _, p := range progress {
-		if p.Met {
-			met++
-		}
-	}
-	old := s.Budget
-	s.Budget = NextBudget(s.Budget, conf)
-	say(true, "The board's verdict on %d: %d of %d objectives met, confidence %.0f%%. Budget for %d: %s (was %s).",
-		s.Year, met, len(progress), conf, s.Year+1, Money(s.Budget), Money(old))
+	sponsorYearEnd(s, progress, say)
 
 	// 2. AI teams renew the riders they want (normally done at the start
 	// of the year; a season made before that rule does it now).
@@ -410,6 +400,9 @@ func StartYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		return nil, err
 	}
 	if err := setObjectives(db, s); err != nil {
+		return nil, err
+	}
+	if err := EnsureSponsor(db, s); err != nil {
 		return nil, err
 	}
 	if err := EnsureCamps(db, s); err != nil {

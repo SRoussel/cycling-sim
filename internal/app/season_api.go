@@ -28,6 +28,10 @@ type SeasonInfo struct {
 	Phase     string `json:"phase"`
 	Date      string `json:"date"`
 	Budget    int    `json:"budget"`
+	// Sponsor: the title sponsor's part of the budget; its contract runs
+	// to the end of SponsorUntil.
+	Sponsor      int `json:"sponsor"`
+	SponsorUntil int `json:"sponsorUntil"`
 }
 
 type SeasonEventInfo struct {
@@ -62,6 +66,8 @@ type ObjectiveInfo struct {
 	Current int    `json:"current"`
 	Met     bool   `json:"met"`
 	Decided bool   `json:"decided"`
+	Excused bool   `json:"excused"` // can't be met, not the team's fault (doesn't count)
+	Sponsor bool   `json:"sponsor"` // the sponsor's goal (else the board's)
 }
 
 type NewsInfo struct {
@@ -93,6 +99,12 @@ type SeasonHub struct {
 	// ProjectedBudget: next year's budget if the board's confidence stays
 	// where it is (the board sets it at the year's end).
 	ProjectedBudget int `json:"projectedBudget"`
+	// The sponsor's satisfaction with its goals (0-100), its money next year
+	// as things stand, and whether it would leave (its contract ends this
+	// year and it's unhappy).
+	Satisfaction     float64 `json:"satisfaction"`
+	ProjectedSponsor int     `json:"projectedSponsor"`
+	SponsorLeaves    bool    `json:"sponsorLeaves"`
 }
 
 type SeasonRiderInfo struct {
@@ -172,7 +184,7 @@ type OfferReply struct {
 
 func seasonInfo(s *model.Season) SeasonInfo {
 	return SeasonInfo{ID: s.ID, Name: s.Name, Team: s.Team, Year: s.Year, StartYear: s.StartYear, Phase: s.Phase,
-		Date: s.Date.Format("2 Jan 2006"), Budget: s.Budget}
+		Date: s.Date.Format("2 Jan 2006"), Budget: s.Budget, Sponsor: s.Sponsor, SponsorUntil: s.SponsorUntil}
 }
 
 func (a *App) loadSeason(id int64) (*model.Season, error) {
@@ -282,6 +294,9 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 	if err == nil {
 		err = season.EnsureWishes(a.db, s)
 	}
+	if err == nil {
+		err = season.EnsureSponsor(a.db, s)
+	}
 	a.seasonMu.Unlock()
 	if err != nil {
 		return SeasonHub{}, err
@@ -315,10 +330,12 @@ func (a *App) GetSeasonHub(id int64) (SeasonHub, error) {
 			return hub, err
 		}
 		for _, p := range ps {
-			hub.Objectives = append(hub.Objectives, ObjectiveInfo{Text: p.Text, Kind: p.Kind, Target: p.Target, Current: p.Current, Met: p.Met, Decided: p.Decided})
+			hub.Objectives = append(hub.Objectives, ObjectiveInfo{Text: p.Text, Kind: p.Kind, Target: p.Target, Current: p.Current,
+				Met: p.Met, Decided: p.Decided, Excused: p.Excused, Sponsor: p.Sponsor})
 		}
 		hub.Confidence = season.BoardConfidence(ps)
-		hub.ProjectedBudget = season.NextBudget(s.Budget, hub.Confidence)
+		hub.Satisfaction = season.SponsorSatisfaction(ps)
+		hub.ProjectedBudget, hub.ProjectedSponsor, hub.SponsorLeaves = season.ProjectedBudget(s, hub.Confidence, hub.Satisfaction)
 	}
 	// In the off-season the calendar is the year just raced (the next one
 	// is drawn up when the year starts).

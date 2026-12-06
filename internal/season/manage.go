@@ -197,7 +197,7 @@ func setObjectives(db *database.DB, s *model.Season) error {
 	for i := range objs {
 		objs[i].SeasonID, objs[i].Year = s.ID, s.Year
 	}
-	return db.SaveObjectives(s.ID, s.Year, objs)
+	return db.SaveObjectives(s.ID, s.Year, false, objs)
 }
 
 // rankIn turns fit scores into places in a field (1 = best).
@@ -220,6 +220,7 @@ type Progress struct {
 	Current int  // the team's rank, wins, best place (0: not yet raced)
 	Met     bool // achieved (for a team rank: as things stand)
 	Decided bool // can't change any more this year
+	Excused bool // can't be met through no fault of the team's (the rider is injured or ill)
 }
 
 // ObjectivesProgress evaluates the year's objectives on the results so far.
@@ -228,6 +229,11 @@ func ObjectivesProgress(db *database.DB, s *model.Season) ([]Progress, error) {
 	if err != nil {
 		return nil, err
 	}
+	return progressOf(db, s, objs)
+}
+
+// progressOf evaluates objectives for the season's team.
+func progressOf(db *database.DB, s *model.Season, objs []model.Objective) ([]Progress, error) {
 	results, err := db.ListSeasonResults(s.ID, s.Year, 0)
 	if err != nil {
 		return nil, err
@@ -237,10 +243,24 @@ func ObjectivesProgress(db *database.DB, s *model.Season) ([]Progress, error) {
 		return nil, err
 	}
 	done := map[int64]bool{}
+	starts := map[int64]time.Time{}
 	yearDone := true
 	for _, e := range events {
 		done[e.ID] = e.Done
+		starts[e.ID] = e.Start
 		yearDone = yearDone && e.Done
+	}
+	srs, err := db.ListSeasonRiders(s.ID)
+	if err != nil {
+		return nil, err
+	}
+	riders := map[int64]model.SeasonRider{}
+	for _, sr := range srs {
+		riders[sr.ID] = sr
+	}
+	entries, err := db.ListSeasonEntries(s.ID)
+	if err != nil {
+		return nil, err
 	}
 	_, teams, err := Standings(db, s, s.Year)
 	if err != nil {
@@ -280,17 +300,61 @@ func ObjectivesProgress(db *database.DB, s *model.Season) ([]Progress, error) {
 				}
 			}
 			p.Met, p.Decided = p.Current >= o.Target, done[o.EventID]
+		case model.ObjectivePodiums, model.ObjectiveTopTens:
+			top := 3
+			if o.Kind == model.ObjectiveTopTens {
+				top = 10
+			}
+			for _, r := range results {
+				if r.Team == s.Team && r.Position >= 1 && r.Position <= top {
+					p.Current++
+				}
+			}
+			p.Met = p.Current >= o.Target
+			p.Decided = p.Met || yearDone
+		case model.ObjectiveStagePod:
+			for _, r := range results {
+				if r.EventID == o.EventID && r.Team == s.Team && r.Kind == model.ResultStage && r.Position >= 1 &&
+					(p.Current == 0 || r.Position < p.Current) {
+					p.Current = r.Position
+				}
+			}
+			p.Met, p.Decided = p.Current >= 1 && p.Current <= 3, done[o.EventID]
+		case model.ObjectiveRide:
+			for _, r := range results {
+				if r.EventID == o.EventID && r.RiderID == o.RiderID {
+					p.Current = 1
+				}
+			}
+			p.Met = p.Current == 1
+			p.Decided = p.Met || done[o.EventID]
+			// Planned but kept out by an injury or illness: excused.
+			sr := riders[o.RiderID]
+			planned := false
+			for _, id := range entries[o.EventID] {
+				planned = planned || id == o.RiderID
+			}
+			p.Excused = !p.Met && planned && sr.Team == s.Team && (done[o.EventID] || Unavailable(sr, starts[o.EventID]))
 		}
 		out = append(out, p)
 	}
 	return out, nil
 }
 
-// BoardConfidence (0-100): 50 with nothing decided; each objective met adds
-// to it, each one missed takes away, weighted by how much the board cares.
-func BoardConfidence(ps []Progress) float64 {
+// BoardConfidence (0-100): 50 with nothing decided; each of the board's
+// objectives met adds to it, each one missed takes away, weighted by how
+// much the board cares.
+func BoardConfidence(ps []Progress) float64 { return confidence(ps, false) }
+
+// SponsorSatisfaction (0-100) is the same on the sponsor's goals.
+func SponsorSatisfaction(ps []Progress) float64 { return confidence(ps, true) }
+
+func confidence(ps []Progress, sponsor bool) float64 {
 	c := 50.0
 	for _, p := range ps {
+		if p.Sponsor != sponsor || p.Excused {
+			continue
+		}
 		switch {
 		case p.Met:
 			c += 15 * p.Weight

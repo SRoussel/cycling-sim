@@ -27,6 +27,10 @@ type Season struct {
 	WishesYear int
 	// CampsYear: the year AI teams' training camps have been planned for.
 	CampsYear int
+	// Sponsor: the title sponsor's share of the budget (thousand euro); its
+	// contract runs to the end of SponsorUntil.
+	Sponsor      int
+	SponsorUntil int
 }
 
 // Wish kinds: what one of the player's riders asks for.
@@ -177,6 +181,10 @@ const (
 	ObjectiveWins     = "wins"      // win Target races (stages and GCs count)
 	ObjectivePlace    = "place"     // a top-Target place in an event (one-day result or final GC)
 	ObjectiveStageWin = "stage_win" // win a stage of an event
+	ObjectivePodiums  = "podiums"   // Target podium places in the year (races, stages and GCs)
+	ObjectiveTopTens  = "top_tens"  // Target top-10 places in the year
+	ObjectiveStagePod = "stage_pod" // a podium place on a stage of an event
+	ObjectiveRide     = "ride"      // the rider starts the event
 )
 
 // Objective is a goal the team's board sets for a year.
@@ -190,6 +198,7 @@ type Objective struct {
 	Target   int
 	Text     string
 	Weight   float64 // how much the board cares (1 normal)
+	Sponsor  bool    // the title sponsor's goal (else the board's)
 }
 
 // NewsItem is a line in a season's news feed (transfers, retirements,

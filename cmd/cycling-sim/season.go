@@ -115,6 +115,9 @@ func cmdSeason(db *database.DB, args []string, seedVal int64) {
 		_ = e
 	case "board":
 		s := get(1)
+		if err := season.EnsureSponsor(db, s); err != nil {
+			fatalf("%v\n", err)
+		}
 		printBoard(db, s)
 	case "roster":
 		s := get(1)
@@ -306,12 +309,19 @@ func printBoard(db *database.DB, s *model.Season) {
 		switch {
 		case p.Met:
 			state = "✓  "
+		case p.Excused:
+			state = "-  "
 		case p.Decided:
 			state = "✗  "
 		}
-		fmt.Printf("  %s%-60s now %d\n", state, p.Text, p.Current)
+		who := "board  "
+		if p.Sponsor {
+			who = "sponsor"
+		}
+		fmt.Printf("  %s %s%-60s now %d\n", who, state, p.Text, p.Current)
 	}
-	fmt.Printf("  Board confidence %.0f%%\n", season.BoardConfidence(ps))
+	fmt.Printf("  Board confidence %.0f%%, sponsor satisfaction %.0f%% (sponsor %s a year to %d)\n",
+		season.BoardConfidence(ps), season.SponsorSatisfaction(ps), season.Money(s.Sponsor), s.SponsorUntil)
 }
 
 func printRoster(db *database.DB, s *model.Season) {

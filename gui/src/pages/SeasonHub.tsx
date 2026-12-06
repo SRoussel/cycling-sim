@@ -112,6 +112,11 @@ function SeasonHub() {
               <span>Board</span><b className={hub.confidence < 35 ? 'warn' : 'accent'}>{Math.round(hub.confidence)}%</b>
             </div>
           )}
+          {!offseason && (
+            <div title="The sponsor's satisfaction: its goals met add to it, goals missed take away">
+              <span>Sponsor</span><b className={hub.satisfaction < 35 ? 'warn' : 'accent'}>{Math.round(hub.satisfaction)}%</b>
+            </div>
+          )}
         </div>
       </header>
 
@@ -206,6 +211,7 @@ function Overview({ hub, reload, openTab, justRaced, onRaced }: {
         )}
         {!offseason && hub.wishes.length > 0 && <Wishes hub={hub} reload={reload} />}
         {!offseason && <Objectives hub={hub} />}
+        {!offseason && <Objectives hub={hub} sponsor />}
         <section className="card">
           <h2>News</h2>
           <ul className="news">
@@ -383,29 +389,41 @@ function SeasonStrip({ hub }: { hub: app.SeasonHub }) {
   )
 }
 
-function Objectives({ hub }: { hub: app.SeasonHub }) {
+function Objectives({ hub, sponsor }: { hub: app.SeasonHub; sponsor?: boolean }) {
+  const objs = hub.objectives.filter((o) => !!o.sponsor === !!sponsor)
+  if (objs.length === 0) return null
+  const level = sponsor ? hub.satisfaction : hub.confidence
+  const s = hub.season
   return (
     <section className="card">
-      <h2>The board's objectives</h2>
+      <h2>{sponsor ? "The sponsor's goals" : "The board's objectives"}</h2>
+      {sponsor && (
+        <p className="muted small">
+          The sponsor pays {money(s.sponsor)} of your budget, under contract to {s.sponsorUntil}.
+          {hub.sponsorLeaves ? ' Its contract ends this year: as things stand it would not renew.' : ''}
+        </p>
+      )}
       <ul className="objectives">
-        {hub.objectives.map((o, i) => {
-          const state = o.met ? 'met' : o.decided ? 'missed' : 'open'
+        {objs.map((o, i) => {
+          const state = o.met ? 'met' : o.excused ? 'excused' : o.decided ? 'missed' : 'open'
           let now = ''
           if (o.kind === 'team_rank' && o.current) now = `${ordinal(o.current)} now`
-          if (o.kind === 'wins') now = `${o.current} of ${o.target}`
-          if (o.kind === 'place' && o.current) now = `best ${ordinal(o.current)}`
+          if (o.kind === 'wins' || o.kind === 'podiums' || o.kind === 'top_tens') now = `${o.current} of ${o.target}`
+          if ((o.kind === 'place' || o.kind === 'stage_pod') && o.current) now = `best ${ordinal(o.current)}`
           if (o.kind === 'stage_win' && o.decided) now = o.met ? 'won' : 'no stage'
+          if (o.kind === 'ride' && o.decided) now = o.met ? 'rode' : o.excused ? 'injured, excused' : 'did not ride'
+          if (o.kind === 'ride' && !o.decided && o.excused) now = 'injured'
           return (
             <li key={i} className={state}>
-              <span className="obj-mark" aria-label={state}>{o.met ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg> : o.decided ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg> : <i className="obj-open" />}</span>
+              <span className="obj-mark" aria-label={state}>{o.met ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg> : o.decided && !o.excused ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg> : <i className="obj-open" />}</span>
               <span>{o.text}</span>
               <span className="muted">{now}</span>
             </li>
           )
         })}
       </ul>
-      <div className="confidence" title="Board confidence">
-        <i style={{ width: `${hub.confidence}%` }} className={hub.confidence < 35 ? 'low' : ''} />
+      <div className="confidence" title={sponsor ? 'Sponsor satisfaction' : 'Board confidence'}>
+        <i style={{ width: `${level}%` }} className={level < 35 ? 'low' : ''} />
       </div>
     </section>
   )
@@ -802,14 +820,19 @@ function Finances({ hub, openTab }: { hub: app.SeasonHub; openTab: (t: Tab) => v
       <div className="fin-grid">
         <section className="card">
           <h2>{offseason ? `${year} (starting)` : `This year, ${year}`}</h2>
-          {line('Wage budget', money(s.budget), 'what the board lets you spend on salaries')}
+          {line('Wage budget', money(s.budget), 'what you may spend on salaries')}
+          {line('From the sponsor', money(s.sponsor), `the title sponsor's part, under contract to ${s.sponsorUntil}; the board gives the rest`)}
           {line('Wages', money(hub.wages), `${hub.roster} riders under contract now`, hub.wages > s.budget)}
           {line('Room', money(room), room < 0 ? 'over budget' : offseason ? 'to sign free agents now' : 'unused this year', room < 0)}
         </section>
         {!offseason && (
           <section className="card">
             <h2>Next year, {year + 1}</h2>
-            {line('Budget (projected)', money(nextBudget), `the board sets it at the year's end: now ${Math.round(hub.confidence)}% confidence (88% of this year's at none, 112% at full)`)}
+            {line('Budget (projected)', money(nextBudget), "set at the year's end: the board's part and the sponsor's, as things stand")}
+            {line("Board's part", money(nextBudget - hub.projectedSponsor), `${Math.round(hub.confidence)}% confidence: 88% of this year's at none, 112% at full`)}
+            {line("Sponsor's part", money(hub.projectedSponsor), hub.sponsorLeaves
+              ? `${Math.round(hub.satisfaction)}% satisfied and its contract ends: it would leave, a new sponsor pays a quarter less`
+              : `${Math.round(hub.satisfaction)}% satisfied: 85% of this year's at none, 115% at full${s.sponsorUntil === year ? '; it renews at 50% or more' : ''}`, hub.sponsorLeaves)}
             {line('Committed', money(hub.nextCommitted), `${hub.nextRiders} riders under contract or signed for ${year + 1}`, hub.nextCommitted > nextBudget)}
             {line('Room to sign', money(nextRoom), nextRoom < 0 ? 'over the projected budget' : `for renewals and signings (${expiring.length} of your riders still to renew)`, nextRoom < 0)}
             <div className="actions">

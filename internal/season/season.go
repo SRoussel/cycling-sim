@@ -77,6 +77,9 @@ func New(db *database.DB, team, name string) (*model.Season, error) {
 	if err := setObjectives(db, s); err != nil {
 		return nil, err
 	}
+	if err := EnsureSponsor(db, s); err != nil {
+		return nil, err
+	}
 	if err := db.AddNews([]model.NewsItem{{SeasonID: s.ID, Year: s.Year, Date: s.Date, Mine: true,
 		Text: fmt.Sprintf("You take charge of %s for the %d season. Budget: %s.", team, s.Year, Money(s.Budget))}}); err != nil {
 		return nil, err

@@ -7,8 +7,8 @@ What makes the season mode more fun, ranked by fun × how well it fits what's bu
 3. [x] **Training camps.** Altitude camps and recons before targets, shaping the form peak the player already sets.
 4. [x] **Developing young riders.** A Lead pick per race in the programme (the team rides for him, simulated or live); growth to 25 scaled by the year's WorldTour race days, leads and top-10s (0.9-1.4, average young rider unchanged), held back by more than 70 race days at 22 or under.
 5. [x] **Worlds and national championships.** Nationals (one race per nation, trade teams) and Worlds (national teams, quotas by nation points), simulated; the rainbow and national jerseys worn until the next edition; real world champions 2016-2025 on the honour roll.
-6. [ ] **Equipment choices.** Tyres for cobbles and gravel, a TT bike or a light bike: through Crr and CdA in the physics (season and live races only, not validation).
-7. [ ] **Sponsors.** Goals that set part of next year's budget, pulling against the board's and the riders' wishes.
+6. [ ] **Equipment choices.** (Skipped for now by the user, 2026-12-05: unsure it's fun.) Tyres for cobbles and gravel, a TT bike or a light bike: through Crr and CdA in the physics (season and live races only, not validation).
+7. [x] **Sponsors.** Half the budget is the title sponsor's: its goals (podiums or top-10s, a home result, a Tour result, the star at the Tour) move its half 85-115%; an unhappy sponsor at the end of its three-year contract leaves and a new one pays a quarter less.
 8. [ ] **Staff.** Coach (development), doctor (recovery, injuries), directeurs sportifs (tactics), paid from the budget.
 9. [ ] **Manager career.** Sacked for missing the board's goals; job offers from other teams; a save across teams.
 

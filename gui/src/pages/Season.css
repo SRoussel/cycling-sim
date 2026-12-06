@@ -426,6 +426,10 @@ table.squad tr.unavailable {
   color: var(--color-text-muted);
 }
 
+.objectives li.excused {
+  color: var(--color-text-muted);
+}
+
 .objectives li.missed .obj-mark {
   color: var(--color-danger);
 }

@@ -281,15 +281,16 @@ func progressOf(db *database.DB, s *model.Season, objs []model.Objective) ([]Pro
 			teamRank, wins = i+1, t.Wins
 		}
 	}
-	if teamRank == 0 {
-		teamRank = len(teams) + 1
+	if teamRank == 0 && len(teams) > 0 {
+		teamRank = len(teams) + 1 // not ranked yet: behind every team that is
 	}
 	var out []Progress
 	for _, o := range objs {
 		p := Progress{Objective: o}
 		switch o.Kind {
 		case model.ObjectiveTeamRank:
-			p.Current, p.Met, p.Decided = teamRank, teamRank <= o.Target, yearDone
+			// Nobody has raced yet: neither met nor missed.
+			p.Current, p.Met, p.Decided = teamRank, teamRank > 0 && teamRank <= o.Target, yearDone
 		case model.ObjectiveWins:
 			p.Current, p.Met = wins, wins >= o.Target
 			p.Decided = p.Met || yearDone

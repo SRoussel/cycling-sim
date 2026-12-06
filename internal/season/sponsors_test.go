@@ -31,8 +31,8 @@ func TestSponsor(t *testing.T) {
 		t.Errorf("%d board objectives, %d sponsor goals", board, sponsor)
 	}
 	ps, _ := ObjectivesProgress(db, s)
-	if SponsorSatisfaction(ps) != 50 {
-		t.Errorf("nothing decided: satisfaction %v", SponsorSatisfaction(ps))
+	if SponsorSatisfaction(ps) != 50 || BoardConfidence(ps) != 50 {
+		t.Errorf("nothing decided: satisfaction %v, confidence %v", SponsorSatisfaction(ps), BoardConfidence(ps))
 	}
 	// A second call keeps the goals.
 	if err := EnsureSponsor(db, s); err != nil {

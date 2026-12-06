@@ -213,17 +213,12 @@ func sponsorGoals(db *database.DB, s *model.Season, board []model.Objective) ([]
 			Text: fmt.Sprintf("%d %s places this year (races, stages and GCs)", n, what)})
 	}
 
-	// The team's riders as candidates in an event: every fit rider of the
-	// team (the sponsor doesn't care who's planned), against the planned field.
+	// The riders as candidates in an event: its planned field (the sponsor
+	// asks of the riders the team sends; the star at the Tour aside).
 	byID := map[int64]model.Rider{}
-	var mine []model.Rider
 	for _, sr := range srs {
-		if sr.Retired || sr.Team == "" {
-			continue
-		}
-		byID[sr.ID] = sr.Rider
-		if sr.Team == s.Team && !sr.Prospect {
-			mine = append(mine, sr.Rider)
+		if !sr.Retired && sr.Team != "" {
+			byID[sr.ID] = sr.Rider
 		}
 	}
 	type chance struct {
@@ -232,12 +227,20 @@ func sponsorGoals(db *database.DB, s *model.Season, board []model.Objective) ([]
 		place, best model.Rider
 		gc, stage   int // the team's best GC (or one-day) place and best stage place
 	}
+	// chanceAt: the team's best chance in an event among its riders planned
+	// for it (nil: none planned).
 	chanceAt := func(e model.SeasonEvent) (*chance, error) {
-		field := append([]model.Rider{}, mine...)
+		var field, ours []model.Rider
 		for _, id := range entries[e.ID] {
-			if r, ok := byID[id]; ok && r.Team != s.Team {
+			if r, ok := byID[id]; ok {
 				field = append(field, r)
+				if r.Team == s.Team {
+					ours = append(ours, r)
+				}
 			}
+		}
+		if len(ours) == 0 {
+			return nil, nil
 		}
 		ev, err := eventProfiles(db, e)
 		if err != nil {
@@ -245,14 +248,14 @@ func sponsorGoals(db *database.DB, s *model.Season, board []model.Objective) ([]
 		}
 		c := &chance{e: e, ev: ev}
 		gc := rankIn(field, gcFits(ev, field))
-		for _, r := range mine {
+		for _, r := range ours {
 			if c.gc == 0 || gc[r.ID] < c.gc {
 				c.gc, c.place = gc[r.ID], r
 			}
 		}
 		if ev.stageRace {
 			st := rankIn(field, fits(ev, field))
-			for _, r := range mine {
+			for _, r := range ours {
 				if c.stage == 0 || st[r.ID] < c.stage {
 					c.stage, c.best = st[r.ID], r
 				}
@@ -265,6 +268,11 @@ func sponsorGoals(db *database.DB, s *model.Season, board []model.Objective) ([]
 		where := ""
 		if home {
 			where = ", at home"
+		}
+		if c.ev.stageRace && c.stage <= 4 && c.stage < c.gc {
+			// A stage hunter (a classics rider at the Tour): a stage.
+			return model.Objective{Kind: model.ObjectiveStageWin, EventID: e.ID, RiderID: c.best.ID, Target: 1,
+				Text: fmt.Sprintf("Win a stage of %s (%s%s)", e.Name, c.best.Name, where)}, true
 		}
 		if c.gc <= 8 {
 			target := max(3, min(15, 2*c.gc+2))
@@ -319,6 +327,9 @@ func sponsorGoals(db *database.DB, s *model.Season, board []model.Objective) ([]
 		if err != nil {
 			return nil, err
 		}
+		if c == nil {
+			continue
+		}
 		if boardHas[e.ID] == model.ObjectivePlace {
 			c.gc = 99 // the board wants the GC: the sponsor a stage
 		}
@@ -339,6 +350,9 @@ func sponsorGoals(db *database.DB, s *model.Season, board []model.Objective) ([]
 			c, err := chanceAt(e)
 			if err != nil {
 				return nil, err
+			}
+			if c == nil {
+				continue
 			}
 			p := c.gc
 			if c.ev.stageRace && c.stage < p {

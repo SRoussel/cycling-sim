@@ -192,6 +192,7 @@ func planYear(db *database.DB, s *model.Season) error {
 		r    model.Rider
 		e    model.SeasonEvent
 		want float64
+		fit  float64 // breaks ties in want (many stars are at full want)
 	}
 	fitOf := map[int64]map[int64]float64{} // event -> rider -> fit
 	best := map[int64]float64{}
@@ -212,7 +213,7 @@ func planYear(db *database.DB, s *model.Season) error {
 				continue
 			}
 			if w := math.Min(1, (f-wantFrom)/wantSpan); w > 0 {
-				pairs = append(pairs, pair{e: e, want: Prestige(e) * w, r: riderByID(riders, id)})
+				pairs = append(pairs, pair{e: e, want: Prestige(e) * w, fit: f, r: riderByID(riders, id)})
 			}
 		}
 	}
@@ -224,6 +225,9 @@ func planYear(db *database.DB, s *model.Season) error {
 		sort.SliceStable(pairs, func(i, j int) bool {
 			if pairs[i].want != pairs[j].want {
 				return pairs[i].want > pairs[j].want
+			}
+			if pairs[i].fit != pairs[j].fit {
+				return pairs[i].fit > pairs[j].fit // the team's best rider for the race leads
 			}
 			return pairs[i].r.ID < pairs[j].r.ID
 		})

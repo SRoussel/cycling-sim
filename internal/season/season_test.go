@@ -421,7 +421,8 @@ func TestProspects(t *testing.T) {
 			best = math.Max(best, float64(sr.FTPWatts)/sr.WeightKg)
 		}
 	}
-	big := newProspects(srs, 2000, rngFor(s, 9), 18, true)
+	refs, _ := db.ListRiders()
+	big := newProspects(srs, refs, 2000, rngFor(s, 9), 18, true)
 	stars := 0
 	for _, p := range big {
 		if projectedPeak(p, p.Potential) >= 0.95*best {

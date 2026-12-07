@@ -24,6 +24,10 @@ import (
 // RosterTarget: AI teams fill their rosters to about this many riders.
 const RosterTarget = 28
 
+// RosterFloor: no team starts a year with fewer riders (the player's team
+// takes free agents first, then any short team signs neo-pros).
+const RosterFloor = 22
+
 // ageChange is a rider's yearly change in threshold power at an age (the age
 // he turns): young riders improve, riders past 30 decline.
 func ageChange(age int) float64 {
@@ -202,6 +206,11 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	}
 
 	values := Values(db, activeRiders(srs))
+	refs, err := db.ListRiders()
+	if err != nil {
+		return nil, err
+	}
+	ceiling := peakCeiling * refBest(refs)
 	// Last year's prospects turn pro: the signed ones joined their teams
 	// above, the rest are free agents.
 	turned := 0
@@ -247,7 +256,7 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		}
 		before := sr.FTPWatts
 		grow, decline := coachFactors(levels[sr.Team][model.StaffCoach])
-		develop(sr, rng, dev.Factor*grow, decline)
+		develop(sr, rng, dev.Factor*grow, decline, ceiling)
 		if young && sr.Team == s.Team && sr.Age <= devMaxAge {
 			say(true, "%s (%d): threshold %+.1f%% (%s).", sr.Name, sr.Age, 100*(float64(sr.FTPWatts)/float64(before)-1), dev.Summary())
 		}
@@ -258,9 +267,9 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	// 5. As many young riders as retired: a season made before prospects
 	// gets them straight as free agents; next year's prospects are drawn.
 	if extra := retired - turned; extra > 0 && turned == 0 {
-		srs = append(srs, newProspects(srs, extra, rng, 19, false)...)
+		srs = append(srs, newProspects(srs, refs, extra, rng, 19, false)...)
 	}
-	srs = append(srs, newProspects(srs, max(retired, ProspectPool/2), rng, 18, true)...)
+	srs = append(srs, newProspects(srs, refs, max(retired, ProspectPool/2), rng, 18, true)...)
 	if err := db.SaveSeasonRiders(s.ID, srs); err != nil {
 		return nil, err
 	}
@@ -283,7 +292,7 @@ func EndYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 // develop ages a rider a year: his threshold, VO2max and sprint power change
 // with his age (growth scaled by his potential and by grow, his year's
 // racing: devFactor), with a little chance.
-func develop(sr *model.SeasonRider, rng *rand.Rand, grow, decline float64) {
+func develop(sr *model.SeasonRider, rng *rand.Rand, grow, decline, ceiling float64) {
 	sr.Age++
 	ch := ageChange(sr.Age)
 	if ch > 0 {
@@ -293,6 +302,11 @@ func develop(sr *model.SeasonRider, rng *rand.Rand, grow, decline float64) {
 	}
 	ch += rng.NormFloat64() * 0.007
 	sprint := ch
+	if ceiling > 0 && sr.WeightKg > 0 && ch > 0 {
+		// Nobody's threshold grows past the ceiling (W/kg): a rider at it
+		// holds.
+		ch = math.Min(ch, math.Max(0, ceiling*sr.WeightKg/float64(sr.FTPWatts)-1))
+	}
 	if sprint < 0 {
 		sprint *= 1.3 // sprint power fades sooner
 	}
@@ -367,7 +381,7 @@ func StartYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 	date := s.Date
 	// The player's team never starts a year short: before the other teams
 	// sign anyone, it takes the cheapest free agents up to 22 riders.
-	if roster[s.Team] < 22 {
+	if roster[s.Team] < RosterFloor {
 		var left []int
 		for _, i := range fas {
 			if srs[i].FreeAgent() {
@@ -376,7 +390,7 @@ func StartYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		}
 		sort.SliceStable(left, func(a, b int) bool { return srs[left[a]].Salary < srs[left[b]].Salary })
 		for _, i := range left {
-			if roster[s.Team] >= 22 {
+			if roster[s.Team] >= RosterFloor {
 				break
 			}
 			sr := &srs[i]
@@ -407,6 +421,43 @@ func StartYear(db *database.DB, s *model.Season) ([]model.NewsItem, error) {
 		if values[sr.ID] > 1 {
 			news = append(news, model.NewsItem{SeasonID: s.ID, Year: s.Year, Date: date, Text: fmt.Sprintf("%s signs for %s.", sr.Name, best)})
 		}
+	}
+	// Teams still short of RosterFloor sign neo-pros from the continental
+	// ranks: the season's pool of riders is finite (new riders only replace
+	// the retired), so without them the teams last in line for free agents
+	// shrank to 10-13 riders in ten years (Dec 2026).
+	need := 0
+	var short []string
+	for team, n := range roster {
+		if n < RosterFloor {
+			short = append(short, team)
+			need += RosterFloor - n
+		}
+	}
+	if need > 0 {
+		sort.Strings(short)
+		refs, err := db.ListRiders()
+		if err != nil {
+			return nil, err
+		}
+		neo := newProspects(srs, refs, need, rng, 19, false)
+		field := activeRiders(srs)
+		for _, sr := range neo {
+			field = append(field, sr.Rider)
+		}
+		vals := Values(db, field)
+		k := 0
+		for _, team := range short {
+			for ; roster[team] < RosterFloor; roster[team]++ {
+				sr := &neo[k]
+				k++
+				sr.Team, sr.Salary, sr.ContractEnd = team, SalaryFor(vals[sr.ID], sr.Age), s.Year+1
+				if team == s.Team {
+					news = append(news, model.NewsItem{SeasonID: s.ID, Year: s.Year, Date: date, Mine: true, Text: fmt.Sprintf("%s (%d) joins %s from the continental ranks to fill the roster.", sr.Name, sr.Age, s.Team)})
+				}
+			}
+		}
+		srs = append(srs, neo...)
 	}
 	// AI teams extend the contracts that end this year before the transfer
 	// period opens.

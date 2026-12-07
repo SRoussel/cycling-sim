@@ -24,15 +24,24 @@ const (
 	goodChance = 0.15
 )
 
-// newProspects makes n riders aged from minAge (+0-2), modelled on today's
-// young riders (24 and under) by talent tier.
-func newProspects(srs []model.SeasonRider, n int, rng *rand.Rand, minAge int, prospect bool) []model.SeasonRider {
+// prospectLo: an ordinary new rider is drawn at prospectLo to
+// prospectLo+0.06 of his template as it was at his age.
+var prospectLo = 0.94
+
+// newProspects makes n riders aged from minAge (+0-2), modelled by talent
+// tier on the young riders (24 and under) the save started with (refs: the
+// reference riders; modelling them on the save's own young riders, once
+// those are new riders themselves, compounded the draw's handicap every
+// generation and the peloton weakened year by year, Dec 2026).
+func newProspects(srs []model.SeasonRider, refs []model.Rider, n int, rng *rand.Rand, minAge int, prospect bool) []model.SeasonRider {
 	var young []model.SeasonRider
 	var maxID int64
 	for _, sr := range srs {
 		maxID = max(maxID, sr.ID)
-		if !sr.Retired && !sr.Prospect && sr.Age <= 24 {
-			young = append(young, sr)
+	}
+	for _, r := range refs {
+		if r.Age <= 24 && r.WeightKg > 0 {
+			young = append(young, model.SeasonRider{Rider: r})
 		}
 	}
 	if len(young) == 0 || n <= 0 {
@@ -43,18 +52,15 @@ func newProspects(srs []model.SeasonRider, n int, rng *rand.Rand, minAge int, pr
 		return float64(young[i].FTPWatts)/young[i].WeightKg > float64(young[j].FTPWatts)/young[j].WeightKg
 	})
 	taken := map[string]bool{}
-	best := 0.0 // today's best threshold W/kg among the pros
 	for _, sr := range srs {
 		taken[sr.Name] = true
-		if !sr.Retired && !sr.Prospect && sr.Team != "" && sr.WeightKg > 0 {
-			best = math.Max(best, float64(sr.FTPWatts)/sr.WeightKg)
-		}
 	}
+	best := refBest(refs)
 	var out []model.SeasonRider
 	for i := 0; i < n; i++ {
 		u := rng.Float64()
 		var t model.SeasonRider
-		lo, span, pot := 0.90, 0.06, potential(rng)
+		lo, span, pot := prospectLo, 0.06, potential(rng)
 		switch {
 		case u < starChance:
 			t = young[rng.Intn(min(5, len(young)))]
@@ -82,11 +88,11 @@ func newProspects(srs []model.SeasonRider, n int, rng *rand.Rand, minAge int, pr
 		r.MaxSprintWatts = clampInt(int(float64(r.MaxSprintWatts)*(0.95+rng.Float64()*0.06)), 800, 2500)
 		r.WeightKg = math.Round(r.WeightKg*(0.97+rng.Float64()*0.06)*10) / 10
 		if best > 0 {
-			// Nobody is born better than today's best: a peak above 103% of it
-			// comes down to it.
+			// Nobody is born better than the save's founding best: a peak
+			// above 103% of it comes down to it.
 			sr := model.SeasonRider{Rider: r}
-			if pk := projectedPeak(sr, pot); pk > 1.03*best {
-				r.FTPWatts = clampInt(int(float64(r.FTPWatts)*1.03*best/pk), 200, 500)
+			if pk := projectedPeak(sr, pot); pk > peakCeiling*best {
+				r.FTPWatts = clampInt(int(float64(r.FTPWatts)*peakCeiling*best/pk), 200, 500)
 			}
 		}
 		if u < starChance && best > 0 {
@@ -106,6 +112,23 @@ func newProspects(srs []model.SeasonRider, n int, rng *rand.Rand, minAge int, pr
 	}
 	return out
 }
+
+// refBest is the best threshold W/kg among the pros the save started with
+// (the reference riders): new riders and growth are held to it, never to
+// the season's current best, which ratcheted up with every rider who grew
+// past it (8.1 W/kg after ten years, Dec 2026).
+func refBest(refs []model.Rider) float64 {
+	best := 0.0
+	for _, r := range refs {
+		if r.Team != "" && r.WeightKg > 0 {
+			best = math.Max(best, float64(r.FTPWatts)/r.WeightKg)
+		}
+	}
+	return best
+}
+
+// peakCeiling: no rider grows past this share of refBest.
+const peakCeiling = 1.03
 
 // ProspectPool: how many prospects a season starts with (later pools match
 // the year's retirements).
@@ -183,7 +206,11 @@ func EnsurePool(db *database.DB, s *model.Season) error {
 			return nil
 		}
 	}
-	return db.SaveSeasonRiders(s.ID, newProspects(srs, ProspectPool, rngFor(s, 5), 18, true))
+	refs, err := db.ListRiders()
+	if err != nil {
+		return err
+	}
+	return db.SaveSeasonRiders(s.ID, newProspects(srs, refs, ProspectPool, rngFor(s, 5), 18, true))
 }
 
 // EnsureProspects: when the transfer period opens (1 August) the AI teams
